@@ -1,35 +1,70 @@
 {
   "id": "ev_not_charging",
-  "title": "EV scooter not charging",
-  "intake_keywords": ["charge", "charging", "charger", "chaarj", "battery charge", "charge nahi"],
+  "title": "EV scooter / e-rickshaw not charging (48–72 V)",
+  "intake_keywords": [
+    "charge",
+    "charging",
+    "charger",
+    "chaarj",
+    "battery charge",
+    "charge nahi",
+    "चार्ज",
+    "चार्जिंग",
+    "चार्जर"
+  ],
   "high_voltage": true,
   "safety_checklist": [
-    {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?"},
-    {"id": "mcb_off", "say": "Main battery MCB ya disconnect nikal diya hai?"},
-    {"id": "gloves", "say": "Insulated gloves pehne hain?"},
-    {"id": "discharge_wait", "say": "Disconnect ke baad paanch minute wait kiya hai?"}
+    {
+      "id": "key_off",
+      "say": "Pehle confirm karo: ignition key off hai?"
+    },
+    {
+      "id": "mcb_off",
+      "say": "Main battery MCB ya disconnect nikal diya hai?"
+    },
+    {
+      "id": "gloves",
+      "say": "Insulated gloves pehne hain?"
+    },
+    {
+      "id": "discharge_wait",
+      "say": "Disconnect ke baad paanch minute wait kiya hai?"
+    }
   ],
   "steps": [
     {
       "id": "s1_charger",
-      "spec": "charger_output_v",
       "say": "Sabse pehle sasta check. Charger ko scooter se alag karke mains mein lagao. Multimeter DC volt par rakho aur charger plug ke plus aur minus pin par voltage batao.",
-      "on_fail": {"diagnosis": "charger_faulty"},
-      "on_pass": "s2_fuse"
+      "on_fail": {
+        "diagnosis": "charger_faulty"
+      },
+      "on_pass": "s2_fuse",
+      "spec_by_class": {
+        "scooter_48v": "charger_output_v_scooter_48v",
+        "scooter_60v": "charger_output_v_scooter_60v",
+        "scooter_72v": "charger_output_v_scooter_72v",
+        "erickshaw_48v": "charger_output_v_erickshaw_48v"
+      }
     },
     {
       "id": "s2_fuse",
       "spec": "port_fuse_ohm",
       "say": "Charger theek hai. Ab charging port ka inline fuse nikalo aur multimeter ohm par rakh ke fuse ka resistance batao.",
-      "on_fail": {"diagnosis": "port_fuse_blown"},
+      "on_fail": {
+        "diagnosis": "port_fuse_blown"
+      },
       "on_pass": "s3_thermistor"
     },
     {
       "id": "s3_thermistor",
       "spec": "port_thermistor_kohm",
       "say": "Fuse theek hai. Ab charging port connector par T1 aur T2 pin ke beech thermistor ka resistance kilo-ohm mein batao.",
-      "on_fail": {"diagnosis": "port_thermistor_harness"},
-      "on_pass": {"diagnosis": "escalate_bms"}
+      "on_fail": {
+        "diagnosis": "port_thermistor_harness"
+      },
+      "on_pass": {
+        "diagnosis": "escalate_bms"
+      }
     }
   ],
   "diagnoses": {
@@ -49,5 +84,6 @@
       "mechanic": "Charger, fuse aur thermistor teeno spec mein hain. Aage BMS diagnosis ke liye verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. Authorised service ya OEM tool ki zaroorat hai.",
       "customer": "Namaste. Humne aapke scooter ke charger aur charging point ki jaanch ki, woh theek hain. Aage ki jaanch ke liye company service center ke special tool ki zaroorat hai."
     }
-  }
+  },
+  "vehicle_question": "Gaadi kaunsi hai? 48 volt, 60 volt ya 72 volt scooter, ya 48 volt e-rickshaw?"
 }

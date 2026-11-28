@@ -24,7 +24,7 @@ def test_hv_lock_blocks_steps_until_all_confirmed():
     r = e.turn(sid, "charger output kitna hona chahiye?")
     assert r["locked"] and r["citation"] is None
     r = run(e, sid, *SAFETY)
-    assert not r["locked"] and r["state"] == "AWAIT_READING"
+    assert not r["locked"] and r["state"] == "VEHICLE_CLASS"  # no class given yet: asked next
     log_kinds = [x["kind"] for x in e.sessions[sid].log]
     assert log_kinds.count("safety_confirmed") == 4
 
@@ -32,30 +32,30 @@ def test_hv_lock_blocks_steps_until_all_confirmed():
 def test_reading_is_read_back_before_comparison():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     r = e.turn(sid, "56.2 volt")
     assert r["state"] == "CONFIRM_READING" and "56.2 volt" in r["say"]
     r = e.turn(sid, "nahi")  # misheard -> say again, nothing compared
     assert r["state"] == "AWAIT_READING" and e.sessions[sid].trace == []
 
 
-def test_full_story_reaches_thermistor_diagnosis_and_voice_note():
+def test_full_story_reaches_thermistor_diagnosis_and_customer_note():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     run(e, sid, "56.2 volt", "haan")          # charger OK
     run(e, sid, "0.2 ohm", "haan")            # fuse OK
     r = run(e, sid, "open hai", "haan")       # thermistor open -> harness fault
     assert r["diagnosis"] == "port_thermistor_harness" and r["citation"]
-    r = e.turn(sid, "customer ke liye voice note bana do")
-    assert "safe" in r["voice_note"]["text"] and len(r["voice_note"]["trace"]) == 3
+    r = e.turn(sid, "customer ke liye note bana do")
+    assert "safe" in r["customer_note"]["text"] and len(r["customer_note"]["trace"]) == 3
     json.dumps(e.sessions[sid].log, allow_nan=False)  # log must be JSON-safe (open circuit = inf)
 
 
 def test_out_of_corpus_spec_is_refused():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     r = e.turn(sid, "aftermarket controller ka torque kitna hai?")
     assert r["refused"] and r["say"] == REFUSAL
 
@@ -63,7 +63,7 @@ def test_out_of_corpus_spec_is_refused():
 def test_in_corpus_spec_is_cited():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     r = e.turn(sid, "fuse ka resistance kitna hona chahiye?")
     assert not r["refused"] and r["citation"].startswith("DS-1 Manual")
 
