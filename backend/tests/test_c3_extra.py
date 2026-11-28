@@ -205,8 +205,6 @@ def test_reset_keeps_audit_trail():
     assert kinds.count("safety_confirmed") == 4
 
 
-@pytest.mark.xfail(strict=True, reason="RISK: Mecmax's own spoken prompt (TTS echo picked up by the mic) counts "
-                                       "as 'haan' - e.g. 'Insulated gloves pehne hain?' confirms the SOP item")
 def test_own_prompt_echo_is_not_a_confirmation():
     e = Engine()
     sid = e.new_session().id
@@ -216,3 +214,44 @@ def test_own_prompt_echo_is_not_a_confirmation():
     assert "gloves" in r["say"].lower()
     r = e.turn(sid, r["say"])  # the mic hears the TTS of the question itself
     assert "gloves" in r["say"].lower(), "the echoed question was accepted as a yes"
+
+
+# ---- echo defence (auto re-listen) ------------------------------------------
+def _to_safety_gloves(e):
+    sid = e.new_session().id
+    e.turn(sid, "48 volt scooter charge nahi ho raha")
+    e.turn(sid, "haan key off hai")
+    r = e.turn(sid, "haan MCB nikal diya")
+    return sid, r
+
+
+@pytest.mark.parametrize("answer", ["haan", "haan gloves pehne hain", "haan pehne hain", "ji haan pehne hain"])
+def test_real_answers_are_not_echo(answer):
+    e = Engine()
+    sid, r = _to_safety_gloves(e)
+    assert "gloves" in r["say"].lower()
+    r = e.turn(sid, answer)
+    assert "gloves" not in r["say"].lower() and "apni awaaz" not in r["say"]
+
+
+def test_echo_is_logged_and_prompt_repeated():
+    e = Engine()
+    sid, r = _to_safety_gloves(e)
+    r2 = e.turn(sid, r["say"])
+    assert r2["say"].startswith("Ye meri apni awaaz lagti hai") and r["say"] in r2["say"]
+    r3 = e.turn(sid, r2["say"])  # echo of the echo reply is also ignored, prompt not doubled
+    assert r3["say"].count("apni awaaz") == 1 and r3["state"] == "SAFETY"
+    assert [x["kind"] for x in e.sessions[sid].log].count("echo_ignored") == 2
+
+
+def test_readback_echo_does_not_confirm_reading():
+    e = Engine()
+    sid = e.new_session().id
+    for line in ["48 volt scooter charge nahi ho raha", *SAFETY, "haan"]:
+        e.turn(sid, line)
+    r = e.turn(sid, "56.2 volt")
+    assert r["state"] == "CONFIRM_READING"
+    r = e.turn(sid, r["say"])  # "Aapne 56.2 volt bola. Sahi hai?" heard back
+    assert r["state"] == "CONFIRM_READING" and e.sessions[sid].trace == []
+    r = e.turn(sid, "haan sahi hai")
+    assert e.sessions[sid].trace and e.sessions[sid].trace[0]["pass"]
