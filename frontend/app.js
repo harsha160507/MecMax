@@ -15,8 +15,9 @@ const DEMO_SCRIPT = [
 ];
 
 function speak(text) {
+  text = text || "";
   return new Promise((resolve) => {
-    if (!("speechSynthesis" in window)) return resolve();
+    if (!text || !("speechSynthesis" in window)) return resolve();
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "hi-IN";
@@ -46,6 +47,7 @@ function render(r) {
 async function api(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error("HTTP " + res.status);
   return res.json();
 }
 
@@ -81,6 +83,7 @@ async function send(text) {
 async function refreshLog() {
   if (!sessionId) return;
   const res = await fetch(`/api/session/${sessionId}/log`);
+  if (!res.ok) return;
   const { log } = await res.json();
   $("log").innerHTML = log.filter((e) => e.kind !== "said" && e.kind !== "heard")
     .map((e) => `<li>${e.t} · ${e.kind}${e.item ? " · " + e.item : ""}${e.step ? " · " + e.step : ""}</li>`).join("");
@@ -90,6 +93,7 @@ async function refreshLog() {
 async function downloadLog() {
   if (!sessionId) return;
   const res = await fetch(`/api/session/${sessionId}/log`);
+  if (!res.ok) { $("heard").textContent = "Job log nahi mila (session expired?). New job dabao."; return; }
   const blob = new Blob([JSON.stringify(await res.json(), null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -107,6 +111,8 @@ let rec = null;
 let listening = false; // the one-tap listening session is on
 let busy = false;      // a heard line is being sent and spoken; don't reopen the mic yet
 let silentTurns = 0;
+let gotResult = false;  // did the current mic turn hear anything?
+const SERVER_ERROR = "Server error. Tap to talk ya New job.";
 
 function setTalk(on) {
   $("talk").classList.toggle("listening", on);
@@ -115,11 +121,15 @@ function setTalk(on) {
 
 function listen() {
   if (!rec || !listening || busy) return;
-  try { rec.start(); } catch (err) { if (err.name !== "InvalidStateError") throw err; } // already running
+  gotResult = false;
+  try { rec.start(); } catch (err) {
+    if (err.name !== "InvalidStateError") stopListening("Mic error: " + err.name + ". Tap to talk, or use the text box.");
+  } // InvalidStateError: already running
 }
 
 function stopListening(note) {
   listening = false;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
   try { rec.abort(); } catch {}
   setTalk(false);
   if (note) $("heard").textContent = note;
@@ -131,20 +141,31 @@ if (SR) {
   rec.interimResults = false;
   rec.onresult = async (e) => {
     busy = true;
+    gotResult = true;
     silentTurns = 0;
-    const r = await send(e.results[0][0].transcript); // resolves after the reply is spoken
-    busy = false;
+    let r;
+    try {
+      r = await send(e.results[0][0].transcript); // resolves after the reply is spoken
+    } catch {
+      return stopListening(SERVER_ERROR);
+    } finally {
+      busy = false;
+    }
     if (!listening) return;
     if (r && r.state === "DIAGNOSED" && r.awaiting === "free") return stopListening("Job done. Mic band. Tap to talk again.");
     listen();
   };
   rec.onerror = (e) => {
-    if (e.error === "no-speech" && ++silentTurns >= 2) return stopListening("Kuch sunai nahi diya. Mic band. Tap to talk.");
+    if (e.error === "no-speech") return; // counted in onend as a silent turn
     if (e.error === "not-allowed" || e.error === "service-not-allowed") return stopListening("Mic blocked: " + e.error + ". Use the text box.");
     // Any other error (network, audio-capture, ...) stops the session instead of retrying in a loop.
     if (e.error !== "no-speech" && e.error !== "aborted") stopListening("Mic error: " + e.error + ". Tap to talk, or use the text box.");
   };
-  rec.onend = () => listen(); // after a silent turn, listen again (onresult handles the normal path)
+  rec.onend = () => {
+    // A turn that heard nothing (with or without a no-speech error) is a silent turn; two in a row stop the mic.
+    if (listening && !busy && !gotResult && ++silentTurns >= 2) return stopListening("Kuch sunai nahi diya. Mic band. Tap to talk.");
+    listen(); // onresult handles the normal path; listen() is a no-op while busy or stopped
+  };
 } else {
   $("talk").textContent = "🎙️ Voice not supported here. Use Chrome, or type below.";
   $("talk").disabled = true;
@@ -159,13 +180,23 @@ $("talk").onclick = () => {
   setTalk(true);
   listen();
 };
-$("typed").onsubmit = (e) => { e.preventDefault(); send($("text").value); $("text").value = ""; };
+$("typed").onsubmit = (e) => {
+  e.preventDefault();
+  if (listening) stopListening("Mic band (typed input).");
+  send($("text").value).catch(() => { $("heard").textContent = SERVER_ERROR; });
+  $("text").value = "";
+};
 $("reset").onclick = start;
 $("download").onclick = downloadLog;
 $("play").onclick = () => speak($("noteText").textContent);
 $("demo").onclick = async () => {
-  await start();
-  for (const line of DEMO_SCRIPT) { await send(line); await new Promise((r) => setTimeout(r, 400)); }
+  if (listening) stopListening("Mic band (scripted demo).");
+  try {
+    await start();
+    for (const line of DEMO_SCRIPT) { await send(line); await new Promise((r) => setTimeout(r, 400)); }
+  } catch {
+    $("heard").textContent = SERVER_ERROR;
+  }
 };
 
 loadMode();
