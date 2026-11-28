@@ -327,19 +327,18 @@ def test_bug_reading_at_intake_sets_supported_class(intake):
     assert e.sessions[sid].vehicle_class is None
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: '60 volt e-rickshaw' is accepted as a 60 V scooter; the "
-                   "class match runs before the unsupported-vehicle words")
-@pytest.mark.parametrize("answer", ["60 volt e-rickshaw", "e-rickshaw 48 volt"])
-def test_bug_erickshaw_with_supported_volts_accepted_ask_class(answer):
+@pytest.mark.parametrize("answer", ["60 volt e-rickshaw", "e-rickshaw 48 volt", "48v toto"])
+def test_erickshaw_with_supported_volts_refused_ask_class(answer):
     e, sid = at_ask_class()
     r = e.turn(sid, answer)
-    assert r["refused"] and e.sessions[sid].vehicle_class is None
+    assert r["refused"] and r["say"] == CLASS_REFUSAL and e.sessions[sid].vehicle_class is None
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: same as above at intake: e-rickshaw gets DS-1 60 V scooter specs")
-def test_bug_erickshaw_with_supported_volts_accepted_intake():
+def test_erickshaw_with_supported_volts_refused_intake():
     e, sid, _ = start("60 volt e-rickshaw charge nahi ho raha")
     assert e.sessions[sid].vehicle_class is None
+    r = start_more(e, sid, *SAFETY)
+    assert r["state"] == "ASK_CLASS" and r["refused"]
 
 
 @pytest.mark.xfail(strict=True, reason="BUG: ambiguous '48 ya 60?' picks the first number (48V)")

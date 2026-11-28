@@ -238,11 +238,11 @@ class Corpus:
         In ASK_CLASS (bare_number=True) a bare number is the answer ("48", "72").
         """
         t = normalize_number_speech((text or "").lower())
+        if _has_word(t, UNSUPPORTED_CLASS_WORDS):  # checked first: "60 volt e-rickshaw" is still an e-rickshaw
+            return "UNSUPPORTED"
         for c in self.vehicle_classes.values():
             if _has_word(t, c["match"]):
                 return c["id"]
-        if _has_word(t, UNSUPPORTED_CLASS_WORDS):
-            return "UNSUPPORTED"
         by_volts = {str(c["volts"]): c["id"] for c in self.vehicle_classes.values()}
         toks = t.split()
         for i, tok in enumerate(toks):
