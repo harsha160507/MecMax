@@ -41,13 +41,13 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 | # | Item | Box | Cut line if behind |
 |---|---|---|---|
-| C1 | **Vehicle class at intake**: 48 V / 60 V / 72 V scooter, or e-rickshaw. Charger-output spec chosen per class from the corpus (one cited entry per class). Unknown class → refusal. | 2 h | Keep 48 V + 60 V scooter only |
-| C2 | **Plausibility rejection**: each corpus spec gets `plausible_min/plausible_max` (labelled "sanity bound, not a spec", with its own citation note). A heard value outside it gets "Ye reading possible nahi lagti, dobara measure karo" *before* the read-back. Log the rejection. Also add the speech-to-number normaliser ("56 point 2", "दशमलव", Hindi number words; the project notes §5a item 3). | 1.5 h | Never cut (safety) |
-| C3 | **SOP checklist + audit log**: rename UI text from "verified" to "SOP checklist". Add a "Download job log" button (JSON from `/api/session/{id}/log`, with timestamps, readings, citations, refusals). | 1.5 h | Skip the download button; keep the on-screen log |
+| C1 ✅ | **Vehicle class at intake**: 48 V / 60 V / 72 V scooter, or e-rickshaw. Charger-output spec chosen per class from the corpus (one cited entry per class). Unknown class → refusal. | 2 h | Keep 48 V + 60 V scooter only |
+| C2 ✅ | **Plausibility rejection**: each corpus spec gets a `plausible: {min, max, open_ok, note}` object (labelled "sanity bound, not a spec"). A heard value outside it gets "Ye reading possible nahi lagti, dobara measure karo" *before* the read-back. Log the rejection. Also add the speech-to-number normaliser ("56 point 2", "दशमलव", Hindi number words; the project notes §5a item 3). | 1.5 h | Never cut (safety) |
+| C3 ✅ | **SOP checklist + audit log**: rename UI text from "verified" to "SOP checklist". Add a "Download job log" button (JSON from `/api/session/{id}/log`, with timestamps, readings, citations, refusals). | 1.5 h | Skip the download button; keep the on-screen log |
 | C4 | **Corpus from public material**: check the BharatSkills/NIMI EV mechanic licence (time-boxed). If it allows reuse with attribution, cite generic SOP steps (isolation, PPE, discharge wait) to it. Vehicle values stay in the fictional DS-1 sample and are labelled as such. | 1.5 h | Use DS-1 only, and say "licence not yet confirmed" in the deck |
-| C5 | **Customer note**: keyless mode = **text** + read-aloud in the app + `wa.me` link (text only). Add one sample `.mp3` recorded in a team member's voice, labelled "sample". Never call it a WhatsApp voice note or claim the WhatsApp API. | 1 h | Text + `wa.me` only |
-| C6 | **Mode status in the UI**: "KEYLESS mode, Sarvam key not set" badge from `/api/health`. | 0.5 h | Never cut (rule) |
-| C7 | **Sarvam provider** (`providers/sarvam.py`): Bulbul TTS only (customer-note audio) when `SARVAM_API_KEY` is set, with a timeout and fallback to keyless. Saaras ASR stays a "key not set" stub. | 2 h | Leave as a documented stub that says "key not set" (allowed by the rules) |
+| C5 (text ✅, sample .mp3 ⏳) | **Customer note**: keyless mode = **text** + read-aloud in the app + `wa.me` link (text only). Add one sample `.mp3` recorded in a team member's voice, labelled "sample". Never call it a WhatsApp voice note or claim the WhatsApp API. | 1 h | Text + `wa.me` only |
+| C6 ✅ | **Mode status in the UI**: "KEYLESS mode, Sarvam key not set" badge from `/api/health`. | 0.5 h | Never cut (rule) |
+| C7 ✅ | **Sarvam provider** (`providers/sarvam.py`): Bulbul TTS only (customer-note audio) when `SARVAM_API_KEY` is set, with a timeout and fallback to keyless. Saaras ASR stays a "key not set" stub. | 2 h | Leave as a documented stub that says "key not set" (allowed by the rules) |
 
 Done when: `cd backend && pytest -q` is green, `docker compose up --build` from a fresh clone shows the main screen with no `.env`, and the scripted demo runs end to end. Merge to `main` by **29 Nov 3:00 pm**.
 
@@ -58,7 +58,7 @@ Write it as Markdown in `docs/deck.md`, then export to PDF with real text (gstac
 Slides (map 1:1 to the required sections):
 1. **Problem**: independent EV-2W and e-rickshaw mechanics work with greasy hands, can't read PDFs mid-job, and face high-voltage risk. Every stat is sourced (candidates: Vahan dashboard for EV registrations, SMEV, NSDC/ASDC skills-gap reports) or cut.
 2. **Fit to the Round 2 statement + theme** (Livelihoods and small business): fewer wrong part swaps means more jobs per day and more customer trust.
-3. **Solution**: voice loop, SOP safety checklist + log, cited specs + refusal, read-back + plausibility check, customer voice note.
+3. **Solution**: voice loop, SOP safety checklist + log, cited specs + refusal, read-back + plausibility check, customer note (text in keyless mode; audio only via Sarvam or a labelled sample).
 4. **Users and how many**: target segment (independent 2W/e-rickshaw workshops), with a sourced count or a clearly labelled estimate and its method.
 5. **Dependencies and what if they get costly or stop**: Web Speech API (browser), Sarvam Saaras/Bulbul (optional), no LLM needed for numbers. Fallbacks: keyless mode is the default; the provider interface is swappable; open Indic models (AI4Bharat IndicConformer / Indic-TTS); cached common prompts. Sarvam pricing only with a link to the official page.
 6. **Unit economics**: rough cost per diagnosis in keyless vs Sarvam mode; pricing idea (per job or a cheap monthly plan).
@@ -70,7 +70,7 @@ Cut line: slides 6–7 merge into one.
 ## Phase 3: Demo video (29 Nov 8:00 → 11:00 pm)
 
 - [ ] Rehearse `docs/demo-script.md` twice (update it for vehicle class + plausibility rejection).
-- [ ] Record ≤ 3:00 (phone camera on the "mechanic" + screen capture). Show: safety lock → a deliberately absurd reading rejected → read-back → refusal → customer voice note → 5 s showing `docker compose up` with no keys. Briefly show that it was built by voice with Wispr Flow.
+- [ ] Record ≤ 3:00 (phone camera on the "mechanic" + screen capture). Show: safety lock → a deliberately absurd reading rejected → read-back → refusal → customer note → 5 s showing `docker compose up` with no keys. Briefly show that it was built by voice with Wispr Flow.
 - [ ] Upload to YouTube. Use "Unlisted" unless the rules ask for public. Check the link opens in a logged-out window.
 
 Cut line: one take with the scripted-demo button instead of a live mic.

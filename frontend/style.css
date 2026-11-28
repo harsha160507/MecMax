@@ -21,3 +21,8 @@ button, .btn { padding:12px 14px; border-radius:10px; border:0; background:#2a31
 .note h2 { font-size:16px; margin:0 0 6px; color:var(--ok); }
 details { color:var(--muted); font-size:14px; }
 .disclaimer { color:var(--muted); font-size:12px; }
+.pill.keyless { background:#2a313b; color:var(--accent); }
+#download { display:inline-block; margin-top:8px; }
+audio { width:100%; margin-top:8px; }
+#audio { margin-top:8px; width:100%; }
+#say.rejected { outline:2px solid var(--bad); }

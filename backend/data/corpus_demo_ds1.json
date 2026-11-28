@@ -1,38 +1,211 @@
 {
-  "_note": "DEMO CORPUS. 'Mecmax Demo Scooter DS-1' is a FICTIONAL vehicle. All values below were written for this prototype and are NOT real OEM specifications. Replace with properly licensed, cited manual data before any real use.",
-  "document": "Mecmax Demo Service Manual: DS-1 Electric Scooter (fictional, v0.1)",
+  "_note": "DEMO CORPUS. 'Mecmax Demo Scooter DS-1' (48/60/72 V variants) and 'DR-1' e-rickshaw are FICTIONAL vehicles. All values below were written for this prototype and are NOT real OEM specifications. Replace with properly licensed, cited manual data before any real use. 'plausible' bounds are sanity bounds set by Mecmax to catch misheard readings; they are not specs and are never spoken. In this fictional manual the DR-1 e-rickshaw uses the same charging-port fuse and thermistor as the DS-1, so those entries apply to every class.",
+  "document": "Mecmax Demo Service Manual: DS-1 Electric Scooter and DR-1 E-rickshaw (fictional, v0.2)",
   "specs": [
     {
-      "id": "charger_output_v",
-      "name": "Charger output voltage (no load, at charger plug)",
-      "keywords": ["charger", "output", "voltage", "volt", "plug", "charger output"],
-      "min": 54.0, "max": 58.8, "unit": "V",
-      "text": "Charger output at the plug, no load: 54.0 to 58.8 V DC.",
-      "citation": "DS-1 Manual §3.1, Charger output check"
+      "id": "charger_output_v_scooter_48v",
+      "vehicle_class": "scooter_48v",
+      "name": "Charger output voltage (no load, at charger plug), 48 V scooter",
+      "keywords": [
+        "charger",
+        "output",
+        "voltage",
+        "volt",
+        "plug",
+        "charger output"
+      ],
+      "min": 54.0,
+      "max": 58.8,
+      "unit": "V",
+      "plausible": {
+        "min": 0.0,
+        "max": 120.0,
+        "note": "Mecmax sanity bound, not a spec: no 48–72 V-class charger output can read above 120 V DC."
+      },
+      "text": "48 V scooter charger output at the plug, no load: 54.0 to 58.8 V DC.",
+      "citation": "DS-1 Manual §3.1a, Charger output check (48 V scooter)",
+      "subject": [
+        "charger"
+      ]
+    },
+    {
+      "id": "charger_output_v_scooter_60v",
+      "vehicle_class": "scooter_60v",
+      "name": "Charger output voltage (no load, at charger plug), 60 V scooter",
+      "keywords": [
+        "charger",
+        "output",
+        "voltage",
+        "volt",
+        "plug",
+        "charger output"
+      ],
+      "min": 66.0,
+      "max": 73.5,
+      "unit": "V",
+      "plausible": {
+        "min": 0.0,
+        "max": 120.0,
+        "note": "Mecmax sanity bound, not a spec: no 48–72 V-class charger output can read above 120 V DC."
+      },
+      "text": "60 V scooter charger output at the plug, no load: 66.0 to 73.5 V DC.",
+      "citation": "DS-1 Manual §3.1b, Charger output check (60 V scooter)",
+      "subject": [
+        "charger"
+      ]
+    },
+    {
+      "id": "charger_output_v_scooter_72v",
+      "vehicle_class": "scooter_72v",
+      "name": "Charger output voltage (no load, at charger plug), 72 V scooter",
+      "keywords": [
+        "charger",
+        "output",
+        "voltage",
+        "volt",
+        "plug",
+        "charger output"
+      ],
+      "min": 82.0,
+      "max": 88.2,
+      "unit": "V",
+      "plausible": {
+        "min": 0.0,
+        "max": 120.0,
+        "note": "Mecmax sanity bound, not a spec: no 48–72 V-class charger output can read above 120 V DC."
+      },
+      "text": "72 V scooter charger output at the plug, no load: 82.0 to 88.2 V DC.",
+      "citation": "DS-1 Manual §3.1c, Charger output check (72 V scooter)",
+      "subject": [
+        "charger"
+      ]
+    },
+    {
+      "id": "charger_output_v_erickshaw_48v",
+      "vehicle_class": "erickshaw_48v",
+      "name": "Charger output voltage (no load, at charger plug), 48 V e-rickshaw",
+      "keywords": [
+        "charger",
+        "output",
+        "voltage",
+        "volt",
+        "plug",
+        "charger output"
+      ],
+      "min": 56.0,
+      "max": 59.5,
+      "unit": "V",
+      "plausible": {
+        "min": 0.0,
+        "max": 120.0,
+        "note": "Mecmax sanity bound, not a spec: no 48–72 V-class charger output can read above 120 V DC."
+      },
+      "text": "48 V e-rickshaw charger output at the plug, no load: 56.0 to 59.5 V DC.",
+      "citation": "DR-1 Manual §3.1, Charger output check (48 V e-rickshaw)",
+      "subject": [
+        "charger"
+      ]
     },
     {
       "id": "port_fuse_ohm",
       "name": "Charging-port inline fuse resistance",
-      "keywords": ["fuse", "port fuse", "charging fuse", "continuity"],
-      "min": 0.0, "max": 1.0, "unit": "ohm",
+      "keywords": [
+        "fuse",
+        "port fuse",
+        "charging fuse",
+        "continuity"
+      ],
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "ohm",
       "text": "Charging-port inline fuse (10 A): below 1.0 ohm. Open circuit means the fuse is blown.",
-      "citation": "DS-1 Manual §3.2, Charging-port fuse"
+      "citation": "DS-1 Manual §3.2, Charging-port fuse",
+      "plausible": {
+        "min": 0.0,
+        "max": 1000000.0,
+        "open_ok": true,
+        "note": "Mecmax sanity bound, not a spec: a 1 Mohm+ fuse reading should be said as 'open' / OL."
+      },
+      "subject": [
+        "fuse"
+      ]
     },
     {
       "id": "port_thermistor_kohm",
       "name": "Charging-port thermistor resistance at about 25 °C",
-      "keywords": ["thermistor", "ntc", "temperature sensor", "port sensor"],
-      "min": 9.0, "max": 11.0, "unit": "kohm",
+      "keywords": [
+        "thermistor",
+        "ntc",
+        "temperature sensor",
+        "port sensor"
+      ],
+      "min": 9.0,
+      "max": 11.0,
+      "unit": "kohm",
       "text": "Charging-port NTC thermistor at about 25 °C: 9.0 to 11.0 kilo-ohm, measured across pins T1 and T2.",
-      "citation": "DS-1 Manual §3.3, Port thermistor"
+      "citation": "DS-1 Manual §3.3, Port thermistor",
+      "plausible": {
+        "min": 0.1,
+        "max": 1000.0,
+        "open_ok": true,
+        "note": "Mecmax sanity bound, not a spec: an NTC port thermistor reads between 0.1 and 1000 kilo-ohm, or open."
+      },
+      "subject": [
+        "thermistor",
+        "ntc",
+        "temperature sensor",
+        "port sensor"
+      ]
     },
     {
       "id": "aux_12v",
       "name": "Auxiliary 12 V supply",
-      "keywords": ["12v", "12 volt", "aux", "auxiliary", "dc-dc"],
-      "min": 12.0, "max": 14.4, "unit": "V",
+      "keywords": [
+        "12v",
+        "12 volt",
+        "aux",
+        "auxiliary",
+        "dc-dc"
+      ],
+      "min": 12.0,
+      "max": 14.4,
+      "unit": "V",
       "text": "Auxiliary 12 V rail, key on: 12.0 to 14.4 V.",
-      "citation": "DS-1 Manual §2.4, Auxiliary supply"
+      "citation": "DS-1 Manual §2.4, Auxiliary supply",
+      "plausible": {
+        "min": 0.0,
+        "max": 30.0,
+        "note": "Mecmax sanity bound, not a spec: a 12 V auxiliary rail cannot read above 30 V."
+      },
+      "subject": [
+        "12v",
+        "12 volt",
+        "aux",
+        "auxiliary",
+        "dc-dc"
+      ]
+    }
+  ],
+  "vehicle_classes": [
+    {
+      "id": "scooter_48v",
+      "name": "48 V e-scooter (DS-1/48)",
+      "say": "48 volt scooter"
+    },
+    {
+      "id": "scooter_60v",
+      "name": "60 V e-scooter (DS-1/60)",
+      "say": "60 volt scooter"
+    },
+    {
+      "id": "scooter_72v",
+      "name": "72 V e-scooter (DS-1/72)",
+      "say": "72 volt scooter"
+    },
+    {
+      "id": "erickshaw_48v",
+      "name": "48 V e-rickshaw (DR-1)",
+      "say": "48 volt e-rickshaw"
     }
   ]
 }
