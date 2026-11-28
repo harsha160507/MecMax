@@ -3,6 +3,7 @@
   "decimal_words": ["point", "pt", "dashamlav", "dashamalav", "dashmlav", "dashmalav", "dashamlv", "decimal",
                     "दशमलव", "दशमलव्", "पॉइंट", "पॉइन्ट", "प्वाइंट", "पोइंट", "प्वॉइंट"],
   "hundred_words": ["sau", "सौ", "hundred"],
+  "thousand_words": ["hazaar", "hazar", "hajaar", "hajar", "हज़ार", "हजार", "thousand"],
   "words": {
     "0": ["शून्य", "shunya", "shoonya", "sunya", "zero", "ज़ीरो", "जीरो"],
     "1": ["एक", "ek"],
