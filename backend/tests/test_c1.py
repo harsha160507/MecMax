@@ -341,26 +341,31 @@ def test_erickshaw_with_supported_volts_refused_intake():
     assert r["state"] == "ASK_CLASS" and r["refused"]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: ambiguous '48 ya 60?' picks the first number (48V)")
-def test_bug_ambiguous_48_ya_60():
+@pytest.mark.parametrize("answer", ["48 ya 60?", "48 or 60", "60 ya 48 volt"])
+def test_ambiguous_class_asks_again(answer):
     e, sid = at_ask_class()
-    r = e.turn(sid, "48 ya 60?")
-    assert r["state"] == "ASK_CLASS" and e.sessions[sid].vehicle_class is None
+    r = e.turn(sid, answer)
+    assert r["state"] == "ASK_CLASS" and not r["refused"] and CLASS_QUESTION in r["say"]
+    assert e.sessions[sid].vehicle_class is None
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: negation ignored; '60 nahi 48' -> 60V, '48 volt nahi, 60 volt hai' -> 48V")
 @pytest.mark.parametrize("answer,want", [("60 nahi 48", "48V"), ("48 volt nahi, 60 volt hai", "60V"),
-                                         ("48 volt nahi 60", "60V")])
-def test_bug_negated_class(answer, want):
+                                         ("48 volt nahi 60", "60V"), ("48 nahin, 60", "60V")])
+def test_negated_class_is_dropped(answer, want):
     e, sid = at_ask_class()
     e.turn(sid, answer)
-    assert e.sessions[sid].vehicle_class in (want, None)
+    assert e.sessions[sid].vehicle_class == want
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: negation at intake: '48 volt nahi, 60 volt scooter hai' -> 48V")
-def test_bug_negated_class_intake():
+def test_negated_class_intake():
     e, sid, _ = start("48 volt nahi, 60 volt scooter hai, charge nahi ho raha")
-    assert e.sessions[sid].vehicle_class in ("60V", None)
+    assert e.sessions[sid].vehicle_class == "60V"
+
+
+def test_negated_unsupported_vehicle_is_dropped():
+    e, sid = at_ask_class()
+    e.turn(sid, "e-rickshaw nahi, 48 volt scooter")
+    assert e.sessions[sid].vehicle_class == "48V"
 
 
 @pytest.mark.xfail(strict=True, reason="BUG: a later unsupported class at intake does not clear an earlier "
