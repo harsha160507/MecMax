@@ -1,0 +1,88 @@
+"""Regression tests for the critical findings of the 1B review (docs/REVIEW_1B.md, CR-1 to CR-5)."""
+from app.engine import Engine
+
+SAFETY = ["haan, key off hai", "haan MCB nikal diya", "haan gloves pehne hain", "haan 5 minute ho gaya"]
+
+
+def run(e: Engine, lines: list[str]):
+    s = e.new_session()
+    r = None
+    for line in lines:
+        r = e.turn(s.id, line)
+    return s.id, r
+
+
+# ---- CR-1: a short echo tail of Mecmax's own prompt must never confirm anything ----------------
+
+def test_cr1_short_echo_tails_do_not_tick_sop_items():
+    e = Engine()
+    sid, r = run(e, ["scooter charge nahi ho raha", "haan"])
+    assert e.sessions[sid].safety_index == 1  # prompt now: "... MCB ya disconnect nikal diya hai?"
+    r = e.turn(sid, "nikal diya")
+    assert e.sessions[sid].safety_index == 1 and r["state"] == "SAFETY"
+    e.turn(sid, "haan")  # genuine answer -> prompt: "Insulated gloves pehne hain?"
+    r = e.turn(sid, "pehne hain")
+    assert e.sessions[sid].safety_index == 2
+    e.turn(sid, "haan")  # -> "Disconnect ke baad paanch minute wait kiya hai?"
+    r = e.turn(sid, "kiya hai")
+    assert e.sessions[sid].safety_index == 3 and r["state"] == "SAFETY"
+    assert sum(1 for x in e.sessions[sid].log if x["kind"] == "echo_ignored") == 3
+
+
+def test_cr1_echo_of_class_readback_does_not_confirm_class():
+    e = Engine()
+    sid, r = run(e, ["scooter charge nahi ho raha", *SAFETY, "48"])
+    assert r["state"] == "CONFIRM_CLASS"
+    for tail in ["sahi hai", "sahi"]:
+        r = e.turn(sid, tail)
+        assert r["state"] == "CONFIRM_CLASS" and not e.sessions[sid].class_confirmed
+    r = e.turn(sid, "haan")
+    assert r["state"] == "AWAIT_READING" and e.sessions[sid].class_confirmed
+
+
+def test_cr1_echo_of_reading_readback_does_not_confirm_reading():
+    e = Engine()
+    sid, r = run(e, ["48 volt scooter charge nahi ho raha", *SAFETY, "haan", "40 volt"])
+    assert r["state"] == "CONFIRM_READING"
+    r = e.turn(sid, "sahi hai")
+    assert r["state"] == "CONFIRM_READING" and e.sessions[sid].diagnosis is None
+    r = e.turn(sid, "haan")
+    assert r["state"] == "DIAGNOSED"
+
+
+def test_cr1_echo_of_step_prompt_is_not_a_reading():
+    e = Engine()
+    sid, r = run(e, ["48 volt scooter charge nahi ho raha", *SAFETY, "haan", "56.2 volt", "haan", "0.2 ohm",
+                     "haan"])
+    assert e.sessions[sid].step_id == "s3_thermistor" and r["state"] == "AWAIT_READING"
+    r = e.turn(sid, "T2 pin")  # tail of "... T1 aur T2 pin ke beech ..."
+    assert r["state"] == "AWAIT_READING" and e.sessions[sid].pending_value is None
+
+
+def _tail(say: str, n: int) -> str:
+    return " ".join(say.replace("?", "").replace(".", "").split()[-n:])
+
+
+def test_cr1_echo_tails_alone_never_progress():
+    """A mic that only hears the last 1 or 2 words of each prompt can never move the job forward."""
+    start = {"SAFETY": ["scooter charge nahi ho raha", "haan"],
+             "CONFIRM_CLASS": ["scooter charge nahi ho raha", *SAFETY, "48"],
+             "AWAIT_READING": ["48 volt scooter charge nahi ho raha", *SAFETY, "haan"],
+             "CONFIRM_READING": ["48 volt scooter charge nahi ho raha", *SAFETY, "haan", "40 volt"]}
+    for state, lines in start.items():
+        for n in (1, 2):
+            e = Engine()
+            sid, r = run(e, lines)
+            before = (r["state"], e.sessions[sid].safety_index, e.sessions[sid].class_confirmed)
+            for _ in range(6):
+                r = e.turn(sid, _tail(r["say"], n))
+            s = e.sessions[sid]
+            assert (r["state"], s.safety_index, s.class_confirmed) == before, (state, n)
+            assert s.diagnosis is None and not s.trace
+
+
+def test_cr1_genuine_short_answers_still_work():
+    e = Engine()
+    sid, r = run(e, ["scooter charge nahi ho raha", "haan", "haan", "haan", "haan", "48", "haan", "56.2 volt",
+                     "haan"])
+    assert r["state"] == "AWAIT_READING" and e.sessions[sid].step_id == "s2_fuse"
