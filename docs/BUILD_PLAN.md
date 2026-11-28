@@ -41,15 +41,23 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `319 passed, 3 xfailed`.
+Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `377 passed, 3 xfailed`.
 
 | Sub-phase | Items | Status |
 |---|---|---|
 | 1A | C6 mode badge, C2 sanity-bound rejection, spoken-number normaliser, parse bugs 1–5 and 8 | **Built and committed** (`570523d`, `e0f1a90`…`b1f998e`) |
 | 1B | C1 vehicle class (48 V and 60 V scooters only), C3 SOP checklist and job log, auto re-listen after one tap (approved), and their fixes | **Built and committed** (`45e6571`…`db900a1`). **5 critical review findings fixed** (`71b6dea`…`66c8535`, tests in `backend/tests/test_review_1b.py`); 8 informational ones still open, see `docs/REVIEW_1B.md` |
 | 1C | C5 customer note (sample `.mp3` needs a teammate's recording), 200-session cap, keyless TestClient test | **Built and committed** (`81c1b3a`…`c178ba2`). Sample `.mp3` still to be recorded by a teammate |
-| 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | **Next** |
-| 1E | Browser QA (incl. the 1C customer-note caption and sample player), design review, secrets check, fresh-clone Docker check | Not started |
+| 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | **Built and committed** (`109a4a4`…`b6e226d`). Licence not yet confirmed, so DS-1 is kept |
+| 1E | Browser QA (incl. the 1C customer-note caption and sample player, and the 1D Play path), design review, secrets check, fresh-clone Docker check | **Next** |
+
+1D done (29 Nov), one commit per small item, each with the suite green (agent per commit):
+- `109a4a4` C4 (main session): BharatSkills/NIMI licence **not yet confirmed**. The website policy contradicts itself (its copyright policy needs DGT permission, its terms allow free reuse with acknowledgement) and the NIMI Mechanic Electric Vehicle book reserves all rights. DS-1 is kept; nothing is cited to BharatSkills, NIMI or DGT. Record and sources in `docs/LICENCE_CHECK_C4.md`; `content_licence` note in the corpus and README; `test_c4.py` guards it.
+- `f880b42` C7 (Builder): Sarvam provider stub, never calls Sarvam. "Sarvam key not set" without a key (unset, empty or blank), "not built yet" with one. `tts_or_fallback()` falls back to browser speech on any error, bad return or a `PROVIDER_TIMEOUT_S` (3 s) timeout.
+- `d705336` C7 (Builder): `POST /api/tts` (200 JSON fallback, never 500); `/api/health` adds `"tts": "browser"` when keyless; Play asks `/api/tts` only in SARVAM mode, else browser `speak()`.
+- `c59ee41` C7 (Builder): README Modes table says the provider is a stub.
+- `ec8d810` C7 (Tester): 47 fallback tests in `test_c7_fallback.py` (no key, every error type, bad returns, hung calls beyond the 4-thread pool, audio success, no network code, frontend guard). Found one wording bug.
+- `b6e226d` C7 (Builder, bug from the Tester): a provider's own `TimeoutError` is reported as a provider error, not as a timeout.
 
 1C done (29 Nov), one commit per small item, each with the suite green:
 - `81c1b3a` C5: the customer note says it is a text note read aloud in the browser; the link reads "Share text on WhatsApp". `test_c5.py` keeps "voice note" out of the UI and every customer note.
@@ -70,6 +78,8 @@ Fixed (29 Nov), one commit each, each with its repro as a test first (`backend/t
 Still open:
 - **The sample customer-note `.mp3`**: a teammate records it in their own voice, following `frontend/samples/README.md` (C5).
 - **Browser check of the 1C customer-note caption and sample player**: not checked in a browser yet (covered only by file-content tests); left for 1E.
+- **Browser check of the 1D customer-note Play path** (`playNote()` in `frontend/app.js`): covered only by static checks; left for 1E.
+- **BharatSkills/NIMI licence** (C4): not yet confirmed. Using the material needs written permission from NIMI and DGT (contacts in `docs/LICENCE_CHECK_C4.md`); until then the deck says "licence not yet confirmed".
 - **The 8 informational findings** in `docs/REVIEW_1B.md`. The session cap from item 5 is done in 1C; its API-level `max_length` on `Turn.text` is still open.
 - **Bugs 6 and 7 from 1A** (README "Known limits"; strict xfail tests):
   - bug 6: filler number words become readings
