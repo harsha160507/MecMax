@@ -50,6 +50,11 @@ function render(r) {
     $("note").hidden = false;
     $("noteText").textContent = r.customer_note.text;
     $("wa").href = "https://wa.me/?text=" + encodeURIComponent(r.customer_note.text);
+    // C5: an optional labelled sample recording, only when the server found the file (no broken player).
+    const sample = r.customer_note.sample_audio;
+    $("sample").hidden = !sample;
+    $("sampleLabel").textContent = sample ? r.customer_note.sample_label : "";
+    if (sample) $("sampleAudio").src = sample; else $("sampleAudio").removeAttribute("src");
   }
   refreshLog();
 }
