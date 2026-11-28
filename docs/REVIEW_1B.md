@@ -52,7 +52,8 @@ The safety invariants checked:
   - `aux kitna hai` gives "12.0 to 14.4 V"
 - **Suggested fix:** make `_locked` return `s.state in ("INTAKE", "SAFETY")`, or answer spec questions only after `safety_checklist_complete` for the job.
 
-### CR-3: Class-independent numbers are spoken for an unsupported vehicle (invariant 2)
+### CR-3: Class-independent numbers are spoken for an unsupported vehicle (invariant 2): FIXED
+- **Status:** Fixed in `05c6aa0` (29 Nov). No spec number at all, including the class-independent fuse, thermistor and aux values, is spoken before a supported vehicle class is confirmed, so none is spoken for an e-rickshaw (also after CLASS_REFUSAL) or an unconfirmed class. The `test_c1.py` test that pinned the old behaviour is now `test_class_agnostic_spec_withheld_in_ask_class`; the suggested sticky unsupported hint was not built, as the invariant does not need it. Tests: the `test_cr3_*` tests in `backend/tests/test_review_1b.py`.
 - **Where:** `backend/app/engine.py:425`.
 - **Problem:** only specs that carry `vehicle_class` check the class. Fuse, thermistor and aux numbers are answered for an e-rickshaw or an unconfirmed class.
 - **Repro A** (at INTAKE): `mera e-rickshaw hai`, then `fuse kitna hona chahiye`. The fuse value is spoken.
