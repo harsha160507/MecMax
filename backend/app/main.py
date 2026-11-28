@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .engine import Engine
-from .providers import speech_mode
+from .providers import mode_label, speech_mode
 
 app = FastAPI(title="Mecmax")
 engine = Engine()
@@ -21,7 +21,8 @@ class Turn(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "speech_mode": speech_mode(), "corpus": engine.corpus.document}
+    return {"ok": True, "speech_mode": speech_mode(), "mode_label": mode_label(),
+            "corpus": engine.corpus.document}
 
 
 @app.post("/api/session")
