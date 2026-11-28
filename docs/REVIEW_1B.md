@@ -25,7 +25,8 @@ The safety invariants checked:
 
 ## Critical (open)
 
-### CR-1: A short echo tail can confirm things (invariant 4)
+### CR-1: A short echo tail can confirm things (invariant 4): FIXED
+- **Status:** Fixed in `71b6dea` (29 Nov). In the echo-guarded states, a heard text of 1-2 tokens that is a contiguous run of Mecmax's last prompt now counts as echo (`is_echo`), so tails like "Sahi hai?", "nikal diya hai?", "wait kiya hai?" and "T2 pin" no longer tick SOP items, confirm the class or count as a reading. Tests: the `test_cr1_*` tests in `backend/tests/test_review_1b.py`.
 - **Where:** `backend/app/engine.py:65` and `:101` (`is_echo`).
 - **Problem:** `is_echo` returns False for fewer than 3 heard tokens. The tails of Mecmax's own prompts contain yes words:
   - every read-back ends "Sahi hai?" (`sahi`)
