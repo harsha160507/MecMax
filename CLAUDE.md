@@ -1,7 +1,7 @@
 # CLAUDE.md — Mecmax (Scaler x Wispr Flow "India Runs on Voice", Round 2 build)
 
 This file gives any Claude session (or teammate) the full context for this project. Read it before writing code.
-Last updated: 2026-11-28.
+Last updated: 2026-11-28. **The time-boxed plan through submission is in `docs/BUILD_PLAN.md`. Follow it.**
 
 ## 0. Repo quick reference
 
@@ -16,17 +16,17 @@ cd backend && uvicorn app.main:app --reload
 - `backend/data/corpus_demo_ds1.json`: the cited spec corpus. **The scooter DS-1 is FICTIONAL and its values are invented.** Swap in licensed data later, and keep the citation field on every entry.
 - `backend/app/providers/`: speech. KEYLESS is the default (browser ASR/TTS). `sarvam.py` is a TODO stub, used only when `SARVAM_API_KEY` is set.
 - `frontend/`: plain HTML/JS, with push-to-talk, a text fallback, a lock badge, citations, the voice note with a `wa.me` share link, and a scripted demo button.
-- `docs/demo-script.md`, `docs/pitch-outline.md`.
+- `docs/BUILD_PLAN.md` (time-boxed plan to submission), `docs/demo-script.md`, `docs/pitch-outline.md`.
 
 Build conventions: no build step for the frontend. Don't add a dependency unless it's needed. The app must keep working with **no keys**. Any new numeric value must go in the corpus with a citation, never in code or LLM output.
 
 ## 1. Hackathon context
 
 - Event: Scaler x Wispr Flow "India Runs on Voice" (official page: https://hackos.scaler.com/wispr/).
-- Rounds: Round 1 warm-up (online, 5–26 Nov) · **Round 2 "The build" (online, 27–29 Nov)** · Round 3 finale (on campus, 13 Dec).
-- Round 2 key dates (official page): problem statement live **27 Nov**, **submit build 29 Nov**, shortlist announced 2 Dec.
+- Rounds: Round 1 warm-up (online, 5–26 Nov) · **Round 2 "The build" (online, 27–30 Nov)** · Round 3 finale (on campus, 13 Dec).
+- Round 2 key dates: problem statement live **27 Nov**; **submit once by 30 Nov 2026, 11:59 pm IST** (per the official Round 2 rules; the public page earlier said 29 Nov); shortlist announced 2 Dec.
 - Round 2 format (official page): "One problem statement for everyone, rooted in a real Indian need. Build your answer by voice, solo or in a team of up to 3." Includes a Wispr master class.
-- Official themes: Civic services, Healthcare, Education, **Small business**, Everyday access. This idea fits best under Small business.
+- Official themes: Civic services, Healthcare, Education, **Livelihoods and small business**, Everyday access. Mecmax is submitted under Livelihoods and small business.
 - Build tooling is open (ChatGPT, Claude, Cursor, etc.), and you're expected to build by voice using Wispr Flow. Any language is allowed (Hindi, English, Tamil, Bengali…).
 - Team is locked after the first submission.
 - Prizes: ₹30L pool for the top 15 teams (₹7L / ₹5L / ₹3L / ₹1.25L for each of 4th–15th).
@@ -48,7 +48,17 @@ Rules the review attributes to the Round 2 brief, also not checked:
 - The app must start with **no secret keys** (e.g. `docker-compose up` must show a working app).
 - The pitch deck must cover **what happens if a third-party provider (e.g. Sarvam) gets costly or goes down**.
 
-TODO: paste the actual Round 2 problem statement and rules here, under section 1a, as soon as possible.
+### 1a. Official Round 2 rules (as relayed from the Round 2 brief, 28 Nov)
+- Submit **once** by **30 Nov 2026, 11:59 pm IST**. The team locks on submission.
+- Theme: Livelihoods and small business.
+- **Public** GitHub repo. `docker compose up` must start and show the main screen with **no secret keys**. Features that need keys may show "key not set".
+- About **300+ lines** of your own code.
+- **YouTube demo**, up to 3 minutes.
+- **Pitch deck PDF** (read as text) covering: problem and solution; users and how many; dependencies (voice tools, models) and what happens if they get costly or stop; launch plan.
+- Optional live link for a small bonus.
+- The repo is **private during the build** and **must be flipped back to public before submitting** (BUILD_PLAN Phase 5).
+
+TODO: paste the official problem statement text here word for word.
 
 ## 2. The idea (originally "UstaadVoice" in idea.pdf, now named **Mecmax**)
 
@@ -99,7 +109,7 @@ Point-by-point notes:
 
 ## 5. Build plan (prototype)
 
-Scope: one vehicle (EV 2W), one symptom tree (not charging), 1–2 small cited documents.
+Scope: **48–72 V e-scooters and e-rickshaws**, one symptom tree (not charging), 1–2 small cited documents. Content base: public BharatSkills/NIMI EV-mechanic material once its licence is confirmed; otherwise the fictional DS-1 sample. The safety step is an **SOP checklist with a timestamped log**, never "verification".
 
 Architecture:
 - Frontend: a web app (mobile-first). A big push-to-talk button, a transcript, the current step, and a lock indicator.
@@ -114,7 +124,8 @@ Safety rules (do not break):
 - Every numeric value spoken must carry a citation (doc + section/page).
 - If a value is not in the corpus, refuse.
 - HV branches stay locked until each checklist item is confirmed. Log every confirmation with a timestamp.
-- Every heard number is read back and confirmed before it's compared.
+- Every heard number is first checked against a plausible range (reject impossible values and ask to re-measure), then read back and confirmed before it's compared.
+- Stats from another AI's analysis (e.g. FY26 EV sales, Sarvam prices) are unverified. Source each from a primary page or cut it.
 
 ## 6. Pitch / submission checklist
 - [ ] Problem statement fit: one slide mapping the idea to the official Round 2 statement.
@@ -128,7 +139,8 @@ Safety rules (do not break):
 
 ## 7. Open risks
 1. Round 2 problem statement mismatch (unknown; check first).
-2. Deadline 29 Nov: roughly a day of build time.
+2. Deadline 30 Nov 11:59 pm IST (own target 6 pm). See `docs/BUILD_PLAN.md` cut lines.
+6. Repo is private during the build: it must be made public again before submitting.
 3. Corpus licensing.
 4. ASR accuracy on Hinglish technical terms in noise (Web Speech `hi-IN` is weaker than Sarvam).
 5. Liability framing for HV work.
