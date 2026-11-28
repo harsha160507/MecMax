@@ -60,7 +60,8 @@ The safety invariants checked:
 - **Repro B** (in ASK_CLASS): `e-rickshaw charge nahi ho raha`, then `haan` four times, which gives CLASS_REFUSAL. Then `fuse kitna hona chahiye` still gives "below 1.0 ohm" with the DS-1 citation.
 - **Suggested fix:** refuse any spec number unless the session's class is confirmed. Keep the unsupported-vehicle hint sticky instead of clearing it in `_after_safety`.
 
-### CR-4: A negation can hide an unsupported vehicle (invariant 2)
+### CR-4: A negation can hide an unsupported vehicle (invariant 2): FIXED
+- **Status:** Fixed in `c75a941` (29 Nov). In `Corpus.detect_class` an unsupported vehicle marker is no longer dropped by a following negation, so "mera e-rickshaw nahi chal raha" stays unsupported and is refused after the SOP checklist. The marker is dropped only for a correction, where a supported class comes right after the negation ("e-rickshaw nahi, 48 volt scooter" gives 48 V); supported candidates are still dropped by a negation. Tests: the `test_cr4_*` tests in `backend/tests/test_review_1b.py`.
 - **Where:** `backend/app/engine.py:288` (the negation drop in class detection).
 - **Problem:** Hindi puts the negation after the noun to negate the verb, so the "drop a class followed by nahi" rule also drops "e-rickshaw". The flow then asks the scooter class question and runs 48 V scooter steps and numbers on an e-rickshaw. That is the opposite of "refusing is the safe side".
 - **Repro:** `mera e-rickshaw nahi chal raha, charge nahi hota`, then `haan` four times (SOP), then `48`, then `haan`. The job proceeds on 48 V scooter specs.
