@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 let sessionId = null;
 
 const DEMO_SCRIPT = [
-  "Yaar, ye EV scooter charge nahi le raha, controller khol ke dekhu kya?",
+  "Yaar, ye 48 volt ka EV scooter charge nahi le raha, controller khol ke dekhu kya?",
   "haan key off hai", "haan MCB nikal diya", "haan gloves pehne hain", "haan paanch minute ho gaya",
   "56.2 volt", "haan",
   "0.2 ohm", "haan",

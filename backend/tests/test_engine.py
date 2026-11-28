@@ -17,7 +17,7 @@ SAFETY = ["haan, key off hai", "haan MCB nikal diya", "haan gloves pehne hain", 
 def test_hv_lock_blocks_steps_until_all_confirmed():
     e = Engine()
     sid = e.new_session().id
-    r = e.turn(sid, "yaar scooter charge nahi le raha, controller khol du?")
+    r = e.turn(sid, "yaar 48 volt scooter charge nahi le raha, controller khol du?")
     assert r["locked"] and "mat kholo" in r["say"]
     r = e.turn(sid, "nahi abhi nahi kiya")
     assert r["locked"] and "aage ke steps nahi" in r["say"]
@@ -32,7 +32,7 @@ def test_hv_lock_blocks_steps_until_all_confirmed():
 def test_reading_is_read_back_before_comparison():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     r = e.turn(sid, "56.2 volt")
     assert r["state"] == "CONFIRM_READING" and "56.2 volt" in r["say"]
     r = e.turn(sid, "nahi")  # misheard -> say again, nothing compared
@@ -42,7 +42,7 @@ def test_reading_is_read_back_before_comparison():
 def test_full_story_reaches_thermistor_diagnosis_and_customer_note():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     run(e, sid, "56.2 volt", "haan")          # charger OK
     run(e, sid, "0.2 ohm", "haan")            # fuse OK
     r = run(e, sid, "open hai", "haan")       # thermistor open -> harness fault
@@ -55,7 +55,7 @@ def test_full_story_reaches_thermistor_diagnosis_and_customer_note():
 def test_out_of_corpus_spec_is_refused():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     r = e.turn(sid, "aftermarket controller ka torque kitna hai?")
     assert r["refused"] and r["say"] == REFUSAL
 
@@ -63,7 +63,7 @@ def test_out_of_corpus_spec_is_refused():
 def test_in_corpus_spec_is_cited():
     e = Engine()
     sid = e.new_session().id
-    run(e, sid, "charge nahi ho raha", *SAFETY)
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY)
     r = e.turn(sid, "fuse ka resistance kitna hona chahiye?")
     assert not r["refused"] and r["citation"].startswith("DS-1 Manual")
 

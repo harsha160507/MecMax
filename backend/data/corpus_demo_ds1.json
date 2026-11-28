@@ -1,16 +1,34 @@
 {
-  "_note": "DEMO CORPUS. 'Mecmax Demo Scooter DS-1' is a FICTIONAL vehicle. All values below were written for this prototype and are NOT real OEM specifications. Replace with properly licensed, cited manual data before any real use. Each spec also carries plausible_min/plausible_max: a Mecmax sanity bound (not a spec, not from any manual) used only to reject impossible or misheard readings before the read-back.",
+  "_note": "DEMO CORPUS. 'Mecmax Demo Scooter DS-1' is a FICTIONAL vehicle. All values below were written for this prototype and are NOT real OEM specifications. Replace with properly licensed, cited manual data before any real use. Each spec also carries plausible_min/plausible_max: a Mecmax sanity bound (not a spec, not from any manual) used only to reject impossible or misheard readings before the read-back. The DS-1 comes in two vehicle classes, 48 V and 60 V; the 60 V variant is equally FICTIONAL and its values are equally invented. Only these two classes are supported; any other class is refused.",
   "document": "Mecmax Demo Service Manual: DS-1 Electric Scooter (fictional, v0.1)",
+  "vehicle_classes": [
+    {"id": "48V", "say": "48 volt scooter", "volts": 48, "match": ["48 volt", "48v", "48 v", "48 वोल्ट"]},
+    {"id": "60V", "say": "60 volt scooter", "volts": 60, "match": ["60 volt", "60v", "60 v", "60 वोल्ट"]}
+  ],
   "specs": [
     {
-      "id": "charger_output_v",
-      "name": "Charger output voltage (no load, at charger plug)",
+      "id": "charger_output_v_48",
+      "group": "charger_output_v",
+      "vehicle_class": "48V",
+      "name": "Charger output voltage, 48 V scooter (no load, at charger plug)",
       "keywords": ["charger", "output", "voltage", "volt", "plug", "charger output"],
       "min": 54.0, "max": 58.8, "unit": "V",
-      "text": "Charger output at the plug, no load: 54.0 to 58.8 V DC.",
+      "text": "48 V scooter charger output at the plug, no load: 54.0 to 58.8 V DC.",
       "citation": "DS-1 Manual §3.1, Charger output check",
       "plausible_min": 0.0, "plausible_max": 80.0,
       "plausible_note": "sanity bound, not a spec: Mecmax sanity range for rejecting impossible or misheard readings on the fictional DS-1 sample. Not from any manual."
+    },
+    {
+      "id": "charger_output_v_60",
+      "group": "charger_output_v",
+      "vehicle_class": "60V",
+      "name": "Charger output voltage, 60 V scooter (no load, at charger plug)",
+      "keywords": ["charger", "output", "voltage", "volt", "plug", "charger output"],
+      "min": 64.0, "max": 68.0, "unit": "V",
+      "text": "60 V scooter charger output at the plug, no load: 64.0 to 68.0 V DC.",
+      "citation": "DS-1 Manual §3.1b, Charger output check (60 V variant)",
+      "plausible_min": 0.0, "plausible_max": 100.0,
+      "plausible_note": "sanity bound, not a spec: Mecmax sanity range for rejecting impossible or misheard readings on the fictional DS-1 60 V variant. Not from any manual."
     },
     {
       "id": "port_fuse_ohm",
