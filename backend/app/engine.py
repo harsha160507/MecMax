@@ -31,8 +31,12 @@ YES_WORDS = ["haan", "haa", "ha", "han", "yes", "yeah", "ho gaya", "hogaya", "do
 NO_WORDS = ["nahi", "nahin", "nhi", "nai", "no", "galat", "not", "abhi nahi", "mat",
             "नहीं", "नही", "ना", "गलत", "मत"]
 # Not a yes even if a yes word is in it: still doing it, asking to wait, or asking a question back.
-HOLD_WORDS = ["ruko", "ruk", "rukiye", "wait", "kar raha", "kar rahi", "kar rahe", "karunga", "abhi karta",
-              "रुको", "रुकिए", "रुक", "कर रहा", "कर रही", "करूंगा", "करता हूं"]
+# ("wait kiya" / "ruk gaya" are answers to the discharge-wait item, so bare "wait"/"ruk" are not here.)
+HOLD_WORDS = ["ruko", "rukiye", "ruk jao", "wait karo", "ek minute", "kar raha", "kar rahi", "kar rahe", "karunga",
+              "abhi karta", "रुको", "रुकिए", "रुक जाओ", "कर रहा", "कर रही", "करूंगा", "करता हूं"]
+# A finished action. "haan kar diya, ab kya karna hai" is a yes with a follow-up question.
+DONE_WORDS = ["ho gaya", "hogaya", "kar diya", "kar liya", "nikal diya", "pehen liya", "pehne hain", "pehna hai",
+              "wait kiya", "wait kar liya", "ruk gaya", "हो गया", "कर दिया", "कर लिया", "निकाल दिया", "पहन लिए"]
 ASK_WORDS = ["kaun", "kaunsa", "kaun sa", "kaise", "kahan", "kahaan", "kyun", "kyon", "kab", "kya", "how", "where",
              "which", "why", "what", "कौन", "कैसे", "कहाँ", "कहां", "क्यों", "कब", "क्या"]
 OPEN_WORDS = ["open", "ol", "o l", "infinite", "infinity", "no continuity", "continuity nahi", "beep nahi",
@@ -74,12 +78,22 @@ def is_question(text: str) -> bool:
 
 
 def is_yes(text: str) -> bool:
-    """A clear yes only. 'gloves kaun se pehne?' or 'ruko, kar raha hoon' are not a yes."""
-    return (not is_no(text) and not _has_word(text, HOLD_WORDS) and not is_question(text)
-            and _has_word(text, YES_WORDS))
+    """A clear yes only. 'gloves kaun se pehne?' or 'ruko, kar raha hoon' are not a yes.
+
+    A question mark always vetoes ("gloves pehne hain?" repeats the prompt). A question word only vetoes when
+    no finished action was said ("haan kar diya, ab kya karna hai" is still a yes).
+    """
+    if is_no(text) or _has_word(text, HOLD_WORDS) or "?" in text:
+        return False
+    if is_question(text) and not _has_word(text, DONE_WORDS):
+        return False
+    return _has_word(text, YES_WORDS) or _has_word(text, DONE_WORDS)
 
 
-_UNIT_RE = r"(kohm|kiloohm|kilo ohm|kilo|kΩ|k|किलो|lakh|लाख|mega|megaohm|mohm|मेगा)?\s*(ohm|Ω|ओम|volt|v|वोल्ट)?"
+# normalize_numbers lower-cases, so "Ω" arrives as "ω". Each word must end at a word boundary ("2 ke" is not 2 k).
+_UNIT_RE = (r"(?:(kohm|kiloohm|kilo ohm|kilo|kω|k|किलो|lakh|लाख|mega|megaohm|मेगा|milli|mili|mohm|mω|मिली)"
+            r"(?![a-z\u0900-\u097F]))?\s*(?:(ohms?|ω|ओम|volts?|v|वोल्ट)(?![a-z\u0900-\u097F]))?")
+STRONG_QUESTION = ["kitna", "kitni", "hona chahiye", "kya hona", "how much", "what is", "कितना", "कितनी"]
 _NUM_RE = r"(-?\d+(?:\.\d+)?)"
 
 
@@ -89,31 +103,44 @@ def parse_reading(text: str, unit: str) -> float | None:
     Returns None (ask again) when there is no number, more than one number ("teen chaar volt"), or a unit
     that doesn't fit the step ("10 volt" on an ohm step). Never guesses between candidates.
     """
-    t = normalize_numbers(text)
+    t = re.sub(r"\b([A-Za-z]+)\d+\b", r"\1", text)  # pin labels: "T1 T2 pe 10 kilo ohm" has one reading
+    t = normalize_numbers(t)
     if _has_word(t, OPEN_WORDS):
         return math.inf
     matches = list(re.finditer(_NUM_RE + r"\s*" + _UNIT_RE, t))
+    if len(matches) > 1:  # "pin 1 aur 2 ke beech 10 kilo ohm": use the one number said with a unit...
+        back_to_back = any(not (a.group(2) or a.group(3)) and not t[a.end():b.start()].strip()
+                           for a, b in zip(matches, matches[1:]))
+        # ...but "teen chaar volt" (3 4 volt) is a range, not a reading: ask again.
+        matches = [] if back_to_back else [m for m in matches if m.group(2) or m.group(3)]
     if len(matches) != 1:
         return None
     m = matches[0]
     value = float(m.group(1))
     prefix = m.group(2) or ""
     said_unit = m.group(3) or ""
+    said_unit = {"ohms": "ohm", "ω": "ohm", "volts": "volt"}.get(said_unit, said_unit)
     if prefix in ("lakh", "लाख"):
         value *= 100_000
         prefix = ""
-    elif prefix in ("mega", "megaohm", "mohm", "मेगा"):
+    elif prefix in ("mega", "megaohm", "मेगा"):
         value *= 1_000_000
         prefix = ""
         said_unit = said_unit or "ohm"
+    elif prefix in ("milli", "mili", "mohm", "mω", "मिली"):  # meters show mΩ = milli-ohm
+        if unit == "V" and said_unit not in ("volt", "v", "वोल्ट"):
+            return None
+        value /= 1000.0
+        prefix = ""
+        said_unit = said_unit or ("volt" if unit == "V" else "ohm")
     has_k = bool(prefix)
-    if prefix in ("kohm", "kiloohm", "kilo ohm", "kΩ"):
+    if prefix in ("kohm", "kiloohm", "kilo ohm", "kω"):
         said_unit = "ohm"
     if said_unit and (said_unit in ("volt", "v", "वोल्ट")) != (unit == "V"):
         return None  # a volt reading on an ohm step, or the reverse
     if has_k and unit == "V":
         return None
-    if unit == "kohm" and not has_k and said_unit in ("ohm", "Ω", "ओम"):
+    if unit == "kohm" and not has_k and said_unit in ("ohm", "ओम"):
         value = value / 1000.0  # "10200 ohm" -> 10.2 kohm; "50 ohm" -> 0.05 kohm (then rejected as implausible)
     if unit == "ohm" and has_k:
         value = value * 1000.0
@@ -241,7 +268,11 @@ class Engine:
         # Spec questions are answered only from the corpus, and never while HV is locked or before the job
         # has started. A question that contains a number ("48 volt scooter ka charger kitna?") is still a
         # question, never a reading to read back.
-        if s.state not in ("CONFIRM_READING",) and _has_word(t, QUESTION_WORDS):
+        intake_problem = s.state == "INTAKE" and _has_word(t, self.tree["intake_keywords"])
+        reading_with_unit = (s.state == "AWAIT_READING" and "?" not in t and not _has_word(t, STRONG_QUESTION)
+                             and parse_reading(t, self._spec(s, self.steps[s.step_id])["unit"]) is not None)
+        if (s.state not in ("CONFIRM_READING",) and _has_word(t, QUESTION_WORDS) and not intake_problem
+                and not reading_with_unit):
             if self._locked(s):
                 return self._locked_reply(s)
             if s.state == "INTAKE":
@@ -322,8 +353,9 @@ class Engine:
         item = checklist[s.safety_index]
         if not is_yes(t):
             s.record("safety_not_confirmed", item=item["id"])
-            return self._reply(s, "Jab tak ye confirm nahi hota, main aage ke steps nahi bataunga. " + item["say"],
-                               "yes_no")
+            hint = "Pehle haan ya nahi bolo. " if (is_question(t) or _has_word(t, HOLD_WORDS)) and not is_no(t) else ""
+            return self._reply(s, hint + "Jab tak ye confirm nahi hota, main aage ke steps nahi bataunga. "
+                               + item["say"], "yes_no")
         s.record("safety_confirmed", item=item["id"], note="spoken self-declaration, not verification")
         s.safety_index += 1
         if s.safety_index < len(checklist):

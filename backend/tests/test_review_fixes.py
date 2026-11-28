@@ -153,3 +153,46 @@ def test_tree_and_corpus_mismatch_fails_at_startup(tmp_path):
     p.write_text(json.dumps(corpus), encoding="utf-8")
     with pytest.raises(ValueError, match="spec_by_class"):
         Engine(corpus_path=p)
+
+
+# ---- second review pass ----------------------------------------------------
+
+@pytest.mark.parametrize("text", ["haan wait kiya", "haan paanch minute wait kiya", "paanch minute ruk gaya",
+                                  "haan kar diya, ab kya karna hai", "haan, maine kab ka kar diya"])
+def test_natural_completed_answers_are_yes(text):
+    assert is_yes(text)
+
+
+@pytest.mark.parametrize("text", ["ruko", "wait karo", "gloves pehne hain?", "kya karna hai"])
+def test_holds_and_questions_still_not_yes(text):
+    assert not is_yes(text)
+
+
+def test_question_at_safety_gets_a_hint():
+    e = Engine()
+    sid = e.new_session().id
+    e.turn(sid, "48 volt scooter charge nahi ho raha")
+    r = e.turn(sid, "key kahan hoti hai")
+    assert r["say"].startswith("Pehle haan ya nahi bolo") and r["locked"]
+
+
+@pytest.mark.parametrize("spoken, unit, expected", [
+    ("T1 T2 pe 10 kilo ohm", "kohm", 10.0), ("pin 1 aur 2 ke beech 10 kilo ohm", "kohm", 10.0),
+    ("200 milli ohm", "ohm", 0.2), ("200 mΩ", "ohm", 0.2),
+])
+def test_pin_labels_and_milli(spoken, unit, expected):
+    assert parse_reading(spoken, unit) == pytest.approx(expected)
+
+
+def test_problem_plus_question_at_intake_starts_the_checklist():
+    e = Engine()
+    sid = e.new_session().id
+    r = e.turn(sid, "scooter charge nahi ho raha, charger ka voltage kitna hona chahiye?")
+    assert r["state"] == "SAFETY" and r["locked"]
+
+
+@pytest.mark.parametrize("text", ["56.2 volt hai, range mein hai", "56.2 volt, spec theek"])
+def test_reading_mentioning_range_is_still_a_reading(text):
+    e, sid = at_charger_step()
+    r = e.turn(sid, text)
+    assert r["state"] == "CONFIRM_READING" and "56.2 volt" in r["say"]
