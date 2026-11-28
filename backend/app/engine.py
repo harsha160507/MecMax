@@ -157,12 +157,14 @@ def parse_reading(text: str, unit: str) -> float | None:
     if _has_word(t, OPEN_WORDS):
         return math.inf
     t = normalize_number_speech(t)
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(k|kilo|kohm|kiloohm|kilo-ohm|kΩ)?\s*(ohm|Ω|volt|v)?", t)
+    m = re.search(r"(?:(-|−|minus|ऋण)\s*)?(\d+(?:[.,]\d+)?)\s*(k|kilo|kohm|kiloohm|kilo-ohm|kΩ)?\s*(ohm|Ω|volt|v)?", t)
     if not m:
         return None
-    value = float(m.group(1).replace(",", "."))
-    has_k = bool(m.group(2))
-    said_unit = m.group(3) or ""
+    value = float(m.group(2).replace(",", "."))
+    if m.group(1):  # keep the sign: a negative reading falls below plausible_min and is rejected
+        value = -value
+    has_k = bool(m.group(3))
+    said_unit = m.group(4) or ""
     if unit == "kohm" and not has_k and said_unit.startswith(("ohm", "Ω")) and value >= 100:
         value = value / 1000.0  # "10200 ohm" -> 10.2 kohm
     if unit == "ohm" and has_k:
