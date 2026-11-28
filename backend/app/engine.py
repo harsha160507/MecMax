@@ -40,6 +40,7 @@ UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", 
 # Words that make "<n> volt" at intake describe the vehicle rather than a meter reading.
 CLASS_CONTEXT_WORDS = ["scooter", "battery", "gaadi", "gadi", "vehicle", "wala", "wali", "model", "system", "pack",
                        "bike"]
+NEGATION_WORDS = {"nahi", "nahin", "nhi", "nai", "not", "no", "नहीं"}
 
 
 def _has_word(text: str, words: list[str]) -> bool:
@@ -237,27 +238,50 @@ class Corpus:
         follows it ("72 volt scooter"), so a reading said early ("charger 56 volt de raha") is not a class.
         In ASK_CLASS (bare_number=True) a bare number is the answer ("48", "72").
         """
-        t = normalize_number_speech((text or "").lower())
-        if _has_word(t, UNSUPPORTED_CLASS_WORDS):  # checked first: "60 volt e-rickshaw" is still an e-rickshaw
+        toks = normalize_number_speech((text or "").lower()).split()
+        cands = self._class_candidates(toks, bare_number)
+        # "48 volt nahi, 60 volt hai": a candidate directly followed by a negation is dropped.
+        live = {c for c, end in cands if not (end < len(toks) and toks[end] in NEGATION_WORDS)}
+        if "UNSUPPORTED" in live:  # an unsupported vehicle anywhere wins: refusing is the safe side
             return "UNSUPPORTED"
-        for c in self.vehicle_classes.values():
-            if _has_word(t, c["match"]):
-                return c["id"]
+        if len(live) == 1:
+            return live.pop()
+        return None  # nothing named, or ambiguous ("48 ya 60"): ask again rather than guess
+
+    def _class_candidates(self, toks: list[str], bare_number: bool) -> list[tuple[str, int]]:
+        """Every class named in the tokens, as (class id or "UNSUPPORTED", index just after it)."""
+        out: list[tuple[str, int]] = []
+        used: set[int] = set()
+
+        def phrase_at(i: int, phrase: str) -> int | None:
+            p = phrase.split()
+            return i + len(p) if toks[i:i + len(p)] == p else None
+
+        for i in range(len(toks)):
+            for w in UNSUPPORTED_CLASS_WORDS:
+                if (end := phrase_at(i, w)) is not None:
+                    out.append(("UNSUPPORTED", end))
+                    used.update(range(i, end))
+            for c in self.vehicle_classes.values():
+                for w in c["match"]:
+                    if i not in used and (end := phrase_at(i, w)) is not None:
+                        out.append((c["id"], end))
+                        used.update(range(i, end))
         by_volts = {str(c["volts"]): c["id"] for c in self.vehicle_classes.values()}
-        toks = t.split()
         for i, tok in enumerate(toks):
+            if i in used:
+                continue
             num = re.fullmatch(r"-?\d+(?:\.\d+)?", tok)
             num_v = re.fullmatch(r"(-?\d+(?:\.\d+)?)v", tok)
             if not (num or num_v):
                 continue
             value = num_v.group(1) if num_v else tok
-            said_volt = bool(num_v) or (i + 1 < len(toks) and toks[i + 1] in ("v", "volt", "volts"))
-            if bare_number:
-                return by_volts.get(value, "UNSUPPORTED")
-            after = toks[i + 1:i + 5]
-            if said_volt and any(_has_word(w, CLASS_CONTEXT_WORDS) for w in after):
-                return by_volts.get(value, "UNSUPPORTED")
-        return None
+            volt_word = not num_v and i + 1 < len(toks) and toks[i + 1] in ("v", "volt", "volts")
+            end = i + 2 if volt_word else i + 1
+            if bare_number or ((num_v or volt_word) and any(_has_word(w, CLASS_CONTEXT_WORDS)
+                                                            for w in toks[end:end + 3])):
+                out.append((by_volts.get(value, "UNSUPPORTED"), end))
+        return out
 
     def lookup(self, text: str) -> dict | None:
         """Return the single spec whose keywords match the query, else None (-> refusal)."""
