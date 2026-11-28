@@ -10,7 +10,7 @@ const DEMO_SCRIPT = [
   "0.2 ohm", "haan",
   "aftermarket controller ka torque kitna hai?",
   "OL aa raha hai, open hai", "haan",
-  "customer ke liye voice note bana do",
+  "customer ke liye note bana do",
 ];
 
 function speak(text) {
@@ -34,10 +34,10 @@ function render(r) {
   const c = $("citation");
   c.hidden = !r.citation;
   c.textContent = r.citation ? "Source: " + r.citation : "";
-  if (r.voice_note) {
+  if (r.customer_note) {
     $("note").hidden = false;
-    $("noteText").textContent = r.voice_note.text;
-    $("wa").href = "https://wa.me/?text=" + encodeURIComponent(r.voice_note.text);
+    $("noteText").textContent = r.customer_note.text;
+    $("wa").href = "https://wa.me/?text=" + encodeURIComponent(r.customer_note.text);
   }
   refreshLog();
 }

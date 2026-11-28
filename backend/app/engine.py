@@ -25,7 +25,7 @@ NO_WORDS = ["nahi", "nahin", "nhi", "nai", "no", "galat", "not", "abhi nahi", "m
 OPEN_WORDS = ["open", "ol", "o l", "infinite", "infinity", "no continuity", "continuity nahi", "beep nahi"]
 QUESTION_WORDS = ["kitna", "kitni", "spec", "torque", "tolerance", "value kya", "kya hona", "hona chahiye",
                   "range", "rating", "how much", "what is"]
-VOICE_NOTE_WORDS = ["voice note", "customer", "grahak", "message bana"]
+NOTE_WORDS = ["customer note", "note bana", "voice note", "customer", "grahak", "message bana"]
 RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 
 REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
@@ -127,9 +127,9 @@ class Engine:
             self.sessions[session_id] = Session(id=session_id)
             return self._reply(self.sessions[session_id], "Theek hai, naya job shuru. Problem batao.", "free")
 
-        if s.state == "DIAGNOSED" and _has_word(t, VOICE_NOTE_WORDS):
-            return self._reply(s, "Customer ke liye voice note taiyaar hai.", "free",
-                               voice_note=self.voice_note(s))
+        if s.state == "DIAGNOSED" and _has_word(t, NOTE_WORDS):
+            return self._reply(s, "Customer ke liye note taiyaar hai.", "free",
+                               customer_note=self.customer_note(s))
 
         # Spec questions are answered only from the corpus, and never while HV is locked.
         if s.state not in ("CONFIRM_READING",) and _has_word(t, QUESTION_WORDS) and parse_reading(t, "V") is None:
@@ -144,7 +144,7 @@ class Engine:
         handler = getattr(self, f"_on_{s.state.lower()}")
         return handler(s, t)
 
-    def voice_note(self, s: Session) -> dict:
+    def customer_note(self, s: Session) -> dict:
         d = self.tree["diagnoses"][s.diagnosis]
         return {"text": d["customer"], "lang": "hi-IN", "trace": s.trace}
 
@@ -204,7 +204,7 @@ class Engine:
         return self._start_step(s, nxt, prefix=verdict + " ", citation=spec["citation"])
 
     def _on_diagnosed(self, s: Session, t: str) -> dict:
-        return self._reply(s, "Diagnosis ho gaya. Customer ke liye 'voice note bana do' bolo, ya 'naya job' bolo.",
+        return self._reply(s, "Diagnosis ho gaya. Customer ke liye 'customer note bana do' bolo, ya 'naya job' bolo.",
                            "free")
 
     # ---- helpers ----------------------------------------------------------
@@ -218,7 +218,7 @@ class Engine:
         s.state, s.diagnosis = "DIAGNOSED", diag
         s.record("diagnosis", diagnosis=diag)
         msg = self.tree["diagnoses"][diag]["mechanic"]
-        return self._reply(s, prefix + msg + " Customer ke liye voice note chahiye toh bolo.", "free",
+        return self._reply(s, prefix + msg + " Customer ke liye note chahiye toh bolo.", "free",
                            citation=citation, diagnosis=diag)
 
     def _locked(self, s: Session) -> bool:

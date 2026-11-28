@@ -5,7 +5,7 @@ Check the endpoint paths, model names (Saaras/Saarika ASR, Bulbul TTS) and reque
 against the docs rather than from memory. Keep this interface so the keyless path never changes:
 
     transcribe(audio_bytes: bytes, lang: str = "hi-IN") -> str
-    synthesize(text: str, lang: str = "hi-IN") -> bytes   # wav/mp3 for the customer voice note
+    synthesize(text: str, lang: str = "hi-IN") -> bytes   # wav/mp3 for the customer-note audio
 
 On any error or timeout, raise ProviderUnavailable so the API can tell the frontend to fall back
 to browser speech. That fallback is the "what if Sarvam is down" story in the pitch.
