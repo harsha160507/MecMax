@@ -131,8 +131,8 @@ def _raiser(exc):
     (CustomProviderError("x"), "CustomProviderError"),
     (DeeperError("x"), "DeeperError"),
     (ConnectionError("refused"), "ConnectionError"),
-    # On Python 3.11+ futures.TimeoutError is the builtin, so a provider's own timeout reads as a timeout.
-    (TimeoutError("slow"), "timeout"),
+    # On Python 3.11+ futures.TimeoutError is the builtin; a provider's own TimeoutError is still an error.
+    (TimeoutError("slow"), "provider error: TimeoutError"),
     (OSError("io"), "OSError"),
 ])
 def test_synthesize_errors_fall_back(monkeypatch, client, exc, reason_part):

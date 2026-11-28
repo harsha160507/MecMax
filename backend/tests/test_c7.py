@@ -77,3 +77,14 @@ def test_api_tts_and_health(monkeypatch):
     r = client.post("/api/tts", json={"text": "a" * 900})
     assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3audio"
     assert len(seen[0]) == 500
+
+
+def test_provider_own_timeouterror_is_an_error_not_a_timeout(monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "dummy")
+
+    def slow(*a, **k):
+        raise TimeoutError("slow")
+    monkeypatch.setattr(sarvam, "synthesize", slow)
+    r = providers.tts_or_fallback("x", timeout=1.0)
+    assert "timeout after" not in r["reason"]
+    assert r["reason"] == "provider error: TimeoutError"

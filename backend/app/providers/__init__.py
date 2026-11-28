@@ -41,7 +41,11 @@ def tts_or_fallback(text: str, lang: str = "hi-IN", timeout: float = PROVIDER_TI
         return _fallback(f"provider error: {type(err).__name__}")
     try:
         audio = future.result(timeout=timeout)
-    except concurrent.futures.TimeoutError:
+    except concurrent.futures.TimeoutError as err:
+        # On Python 3.11+ this is the builtin TimeoutError, so a provider that raises its own
+        # TimeoutError lands here too. Only a future that is still running is a real timeout.
+        if future.done() and not future.cancelled() and future.exception() is err:
+            return _fallback(f"provider error: {type(err).__name__}")
         future.cancel()
         return _fallback(f"provider timeout after {timeout:g} s")
     except sarvam.ProviderUnavailable as err:
