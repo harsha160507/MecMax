@@ -1,6 +1,7 @@
 {
   "_note": "DEMO CORPUS. 'Mecmax Demo Scooter DS-1' is a FICTIONAL vehicle. All values below were written for this prototype and are NOT real OEM specifications. Replace with properly licensed, cited manual data before any real use. Each spec also carries plausible_min/plausible_max: a Mecmax sanity bound (not a spec, not from any manual) used only to reject impossible or misheard readings before the read-back. The DS-1 comes in two vehicle classes, 48 V and 60 V; the 60 V variant is equally FICTIONAL and its values are equally invented. Only these two classes are supported; any other class is refused.",
   "document": "Mecmax Demo Service Manual: DS-1 Electric Scooter (fictional, v0.1)",
+  "content_licence": "BharatSkills/NIMI EV-mechanic material: licence not yet confirmed (checked 29 Nov 2026, see docs/LICENCE_CHECK_C4.md). Nothing here is taken from or cited to it; all values are the fictional DS-1 sample.",
   "vehicle_classes": [
     {"id": "48V", "say": "48 volt scooter", "volts": 48, "match": ["48 volt", "48v", "48 v", "48 वोल्ट"]},
     {"id": "60V", "say": "60 volt scooter", "volts": 60, "match": ["60 volt", "60v", "60 v", "60 वोल्ट"]}
