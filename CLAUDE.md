@@ -11,11 +11,11 @@ cd backend && pytest -q            # engine tests; keep them green
 cd backend && uvicorn app.main:app --reload
 ```
 
-- `backend/app/engine.py`: the deterministic state machine (INTAKE → SAFETY → AWAIT_READING ⇄ CONFIRM_READING → DIAGNOSED). The safety rules in §5 are enforced here, and the tests in `backend/tests/` cover each one.
+- `backend/app/engine.py`: the deterministic state machine (INTAKE → SAFETY → AWAIT_READING ⇄ CONFIRM_READING → DIAGNOSED). The safety rules in §5 are enforced here and covered by tests in `backend/tests/`, except the plausible-range check on readings, which is still to build (BUILD_PLAN C2).
 - `backend/data/tree_ev_not_charging.json`: the diagnostic tree (Hinglish prompts, safety checklist, steps, diagnoses, customer notes).
 - `backend/data/corpus_demo_ds1.json`: the cited spec corpus. **The scooter DS-1 is FICTIONAL and its values are invented.** Swap in licensed data later, and keep the citation field on every entry.
 - `backend/app/providers/`: speech. KEYLESS is the default (browser ASR/TTS). `sarvam.py` is a TODO stub, used only when `SARVAM_API_KEY` is set.
-- `frontend/`: plain HTML/JS, with push-to-talk, a text fallback, a lock badge, citations, the voice note with a `wa.me` share link, and a scripted demo button.
+- `frontend/`: plain HTML/JS, with tap-to-talk, a text fallback, a lock badge, citations, the customer note (text) with a `wa.me` share link, and a scripted demo button.
 - `docs/BUILD_PLAN.md` (time-boxed plan to submission), `docs/demo-script.md`, `docs/pitch-outline.md`.
 
 Build conventions: no build step for the frontend. Don't add a dependency unless it's needed. The app must keep working with **no keys**. Any new numeric value must go in the corpus with a citation, never in code or LLM output.
@@ -86,13 +86,13 @@ Theme: Livelihoods and small business (more correct first-time repairs per day f
 
 ## 2. The idea (originally "UstaadVoice" in idea.pdf, now named **Mecmax**)
 
-A hands-free, Hinglish/regional-language voice co-pilot for independent Indian mechanics (EV 2W, BS6, inverter AC). It runs on any phone with an earpiece and needs no scanner hardware.
+A tap-to-talk (one tap per reading), Hinglish/regional-language voice co-pilot for independent Indian mechanics (EV 2W, BS6, inverter AC). It runs on any phone with an earpiece and needs no scanner hardware.
 
 Four pillars:
-1. **Hands-free vernacular voice loop**: noise-tolerant VAD → Indic ASR (Sarvam Saaras) → one short spoken step at a time (Sarvam Bulbul TTS).
+1. **Tap-to-talk vernacular voice loop**: noise-tolerant VAD → Indic ASR (Sarvam Saaras) → one short spoken step at a time (Sarvam Bulbul TTS).
 2. **Server-enforced HV safety interlock**: a deterministic state machine. When a query touches a high-voltage subsystem, diagnostic steps stay locked until the mechanic gives spoken confirmation of isolation/PPE (ignition off, MCB disconnected, gloves, discharge wait).
 3. **Cited spec lookup + deterministic refusal** (call it this, not "RAG": the Round 2 build has no LLM or vector DB): every number (V, Ω, pinout, torque) must be quoted verbatim from a verified manual chunk. If it isn't there, the reply is "Verified spec not in corpus, will not guess."
-4. **Cheap-checks-first triage + customer voice note**: the order is fuse → continuity → sensor before any disassembly. At the end, it produces a short plain-Hindi customer note explaining the fault. In keyless mode it is **text** (shared via `wa.me`, read aloud in the app), not a WhatsApp voice note; real audio only comes from a labelled sample `.mp3` or Sarvam TTS if built (§5a).
+4. **Cheap-checks-first triage + customer note**: the order is fuse → continuity → sensor before any disassembly. At the end, it produces a short plain-Hindi customer note explaining the fault. In keyless mode it is **text** (shared via `wa.me`, read aloud in the app), not a WhatsApp voice note; real audio only comes from a labelled sample `.mp3` or Sarvam TTS if built (§5a).
 
 Demo story: Ramesh, EV scooter not charging → safety lock → fuse/thermistor checks → reads the multimeter value aloud → fault found in the charging-port thermal harness (not the BMS) → refuses a spec for an unindexed aftermarket controller → customer note (text, read aloud).
 
@@ -117,7 +117,7 @@ Suggested fixes: keyless fallback mode, 1–2 legally usable EV scooter manuals,
 | Feasibility (15%) | 5 | 4.5 | Agree with all four concerns, and the review missed a fifth: covering EV + BS6 + inverter AC is too broad for a 2-day build. |
 | Bharat fit (10%) | 8.5 | 8.5 | Agree. |
 | Scalability (10%) | 6 | 6 | Agree. Manual curation and per-query ASR/TTS/LLM cost are the bottlenecks. |
-| Demo (5%) | 8 | 8 | Agree. The safety lock, the refusal, and the voice note are strong moments. |
+| Demo (5%) | 8 | 8 | Agree. The safety lock, the refusal, and the customer note are strong moments. |
 
 Point-by-point notes:
 - **Unsourced stats**: valid. Either cite each one (Vahan/SMEV for EV sales, NSDC/ASDC for the skills gap) or cut it. Never present an estimate as fact.
@@ -136,7 +136,7 @@ Point-by-point notes:
 Scope: **48–72 V e-scooters and e-rickshaws**, one symptom tree (not charging), 1–2 small cited documents. Content base: public BharatSkills/NIMI EV-mechanic material once its licence is confirmed; otherwise the fictional DS-1 sample. The safety step is an **SOP checklist with a timestamped log**, never "verification".
 
 Architecture:
-- Frontend: a web app (mobile-first). A big push-to-talk button, a transcript, the current step, and a lock indicator.
+- Frontend: a web app (mobile-first). A big tap-to-talk button, a transcript, the current step, and a lock indicator.
 - Backend: a small API that holds the **deterministic state machine** (JSON-defined diagnostic tree with HV gates) plus retrieval over the small corpus (it can be keyword/BM25; no vector DB needed).
 - Speech: a provider interface with two implementations:
   - `SARVAM` mode (if `SARVAM_API_KEY` is set): Saaras ASR + Bulbul TTS.

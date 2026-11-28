@@ -33,7 +33,7 @@ All times are IST. Each block has a time box. If a block runs over, apply its cu
 - [ ] **0.1 Make the repo private** (person, GitHub settings; Claude's proxy can't change repo settings). Settings → General → Danger Zone → Change visibility → Private.
 - [x] **0.2 Paste the Round 2 brief** into CLAUDE.md §1b (done 28 Nov; there is no separate official problem statement).
 - [x] **0.3 Fix the bare `pytest -q`**. It currently fails with `ModuleNotFoundError: app`; only `python -m pytest` works. Add `backend/pytest.ini` with `pythonpath = .`. *(5 min)*
-- [ ] **0.4 Confirm with the person:** solo or team (team locks on submit), and who records the video.
+- [x] **0.4 Solo or team:** team; Naghul submits (team locks on submit). Still open: who records the video.
 
 ## Phase 1: Code (28 Nov 9:00 pm → 29 Nov 3:00 pm, ~10 working hours)
 
@@ -58,7 +58,7 @@ Write it as Markdown in `docs/deck.md`, then export to PDF with real text (gstac
 Slides (map 1:1 to the required sections):
 1. **Problem**: independent EV-2W and e-rickshaw mechanics work with greasy hands, can't read PDFs mid-job, and face high-voltage risk. Every stat is sourced (candidates: Vahan dashboard for EV registrations, SMEV, NSDC/ASDC skills-gap reports) or cut.
 2. **Fit to the Round 2 statement + theme** (Livelihoods and small business): fewer wrong part swaps means more jobs per day and more customer trust.
-3. **Solution**: voice loop, SOP safety checklist + log, cited specs + refusal, read-back + plausibility check, customer voice note.
+3. **Solution**: voice loop, SOP safety checklist + log, cited specs + refusal, read-back + plausibility check, customer note (text + read-aloud; audio only from a labelled sample or Sarvam TTS).
 4. **Users and how many**: target segment (independent 2W/e-rickshaw workshops), with a sourced count or a clearly labelled estimate and its method.
 5. **Dependencies and what if they get costly or stop**: Web Speech API (browser), Sarvam Saaras/Bulbul (optional), no LLM needed for numbers. Fallbacks: keyless mode is the default; the provider interface is swappable; open Indic models (AI4Bharat IndicConformer / Indic-TTS); cached common prompts. Sarvam pricing only with a link to the official page.
 6. **Unit economics**: rough cost per diagnosis in keyless vs Sarvam mode; pricing idea (per job or a cheap monthly plan).
@@ -70,7 +70,7 @@ Cut line: slides 6–7 merge into one.
 ## Phase 3: Demo video (29 Nov 8:00 → 11:00 pm)
 
 - [ ] Rehearse `docs/demo-script.md` twice (update it for vehicle class + plausibility rejection).
-- [ ] Record ≤ 3:00 (phone camera on the "mechanic" + screen capture). Show: safety lock → a deliberately absurd reading rejected → read-back → refusal → customer voice note → 5 s showing `docker compose up` with no keys. Briefly show that it was built by voice with Wispr Flow.
+- [ ] Record ≤ 3:00 (phone camera on the "mechanic" + screen capture). Show: safety lock → a deliberately absurd reading rejected → read-back → refusal → customer note (read aloud, shared as `wa.me` text) → 5 s showing `docker compose up` with no keys. Briefly show that it was built by voice with Wispr Flow.
 - [ ] Upload to YouTube. Use "Unlisted" unless the rules ask for public. Check the link opens in a logged-out window.
 
 Cut line: one take with the scripted-demo button instead of a live mic.

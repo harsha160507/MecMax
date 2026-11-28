@@ -39,7 +39,7 @@ def test_reading_is_read_back_before_comparison():
     assert r["state"] == "AWAIT_READING" and e.sessions[sid].trace == []
 
 
-def test_full_story_reaches_thermistor_diagnosis_and_voice_note():
+def test_full_story_reaches_thermistor_diagnosis_and_customer_note():
     e = Engine()
     sid = e.new_session().id
     run(e, sid, "charge nahi ho raha", *SAFETY)
@@ -47,8 +47,8 @@ def test_full_story_reaches_thermistor_diagnosis_and_voice_note():
     run(e, sid, "0.2 ohm", "haan")            # fuse OK
     r = run(e, sid, "open hai", "haan")       # thermistor open -> harness fault
     assert r["diagnosis"] == "port_thermistor_harness" and r["citation"]
-    r = e.turn(sid, "customer ke liye voice note bana do")
-    assert "safe" in r["voice_note"]["text"] and len(r["voice_note"]["trace"]) == 3
+    r = e.turn(sid, "customer ke liye note bana do")
+    assert "safe" in r["customer_note"]["text"] and len(r["customer_note"]["trace"]) == 3
     json.dumps(e.sessions[sid].log, allow_nan=False)  # log must be JSON-safe (open circuit = inf)
 
 

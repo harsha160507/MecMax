@@ -1,12 +1,12 @@
 # Mecmax
 
-A hands-free Hinglish voice co-pilot for independent Indian mechanics. The prototype covers one flow: **an EV scooter that won't charge.**
+A tap-to-talk Hinglish voice co-pilot (one tap per reading) for independent Indian mechanics. The prototype covers one flow: **an EV scooter that won't charge.**
 
 - **Safety lock:** high-voltage steps stay locked until the mechanic says yes to each item on a safety checklist. Every confirmation is logged with a timestamp.
 - **No guessing:** every number Mecmax says comes from a cited manual entry. If a spec isn't in the manual, it refuses to answer.
 - **Read-back:** it repeats every reading the mechanic says ("Aapne 56.2 volt bola, sahi hai?") before it compares it with the spec.
 - **Cheap checks first:** charger → fuse → thermistor, before anyone opens the controller or BMS.
-- **Customer voice note:** a plain-Hindi explanation for the vehicle owner, with a WhatsApp share link.
+- **Customer note:** a plain-Hindi text explanation for the vehicle owner, read aloud in the app and shared on WhatsApp as text via a `wa.me` link.
 
 ## Run it (no keys needed)
 
@@ -30,7 +30,7 @@ pytest -q
 | Mode | When | Speech |
 |---|---|---|
 | KEYLESS (default) | no keys set | Browser Web Speech API (hi-IN) for listening, browser `speechSynthesis` for speaking |
-| SARVAM | `SARVAM_API_KEY` set | Sarvam ASR/TTS on the server (`backend/app/providers/sarvam.py`, TODO). Falls back to KEYLESS if Sarvam errors |
+| SARVAM | `SARVAM_API_KEY` set | Planned: Sarvam Bulbul TTS for customer-note audio (`backend/app/providers/sarvam.py`, not built yet). Listening stays in the browser. Today the key only changes the mode label |
 
 ## Important
 
@@ -44,7 +44,7 @@ backend/app/main.py          FastAPI API and static frontend
 backend/app/providers/       speech providers (keyless / Sarvam)
 backend/data/                diagnostic tree + cited demo corpus
 backend/tests/               engine tests
-frontend/                    mobile web UI (push-to-talk, lock badge, citations, voice note)
+frontend/                    mobile web UI (tap-to-talk, lock badge, citations, customer note)
 docs/                        pitch outline and demo script
 CLAUDE.md                    full project context for AI build sessions
 ```
