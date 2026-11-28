@@ -12,7 +12,7 @@
   "steps": [
     {
       "id": "s1_charger",
-      "spec": "charger_output_v",
+      "spec": {"48V": "charger_output_v_48", "60V": "charger_output_v_60"},
       "say": "Sabse pehle sasta check. Charger ko scooter se alag karke mains mein lagao. Multimeter DC volt par rakho aur charger plug ke plus aur minus pin par voltage batao.",
       "on_fail": {"diagnosis": "charger_faulty"},
       "on_pass": "s2_fuse"

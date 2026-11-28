@@ -32,6 +32,14 @@ RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 
 REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
            "Iske liye OEM manual ya authorised service se confirm karo.")
+CLASS_QUESTION = "Scooter kitne volt ka hai: 48 volt ya 60 volt?"
+CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
+                 "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
+UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "auto", "toto", "pata nahi",
+                           "nahi pata", "maloom nahi", "pata nhi"]
+# Words that make "<n> volt" at intake describe the vehicle rather than a meter reading.
+CLASS_CONTEXT_WORDS = ["scooter", "battery", "gaadi", "gadi", "vehicle", "wala", "wali", "model", "system", "pack",
+                       "bike"]
 
 
 def _has_word(text: str, words: list[str]) -> bool:
@@ -213,6 +221,43 @@ class Corpus:
         raw = json.loads(path.read_text(encoding="utf-8"))
         self.document = raw["document"]
         self.specs = {s["id"]: s for s in raw["specs"]}
+        self.vehicle_classes = {c["id"]: c for c in raw.get("vehicle_classes", [])}
+
+    def for_class(self, group: str, vehicle_class: str) -> dict | None:
+        """The spec of `group` for this vehicle class; never another class's numbers."""
+        for spec in self.specs.values():
+            if spec.get("group") == group and spec.get("vehicle_class") == vehicle_class:
+                return spec
+        return None
+
+    def detect_class(self, text: str, bare_number: bool = False) -> str | None:
+        """Return a supported class id ("48V"), "UNSUPPORTED", or None if no class was named.
+
+        At intake (bare_number=False) another '<n> volt' only counts as a class when a vehicle word
+        follows it ("72 volt scooter"), so a reading said early ("charger 56 volt de raha") is not a class.
+        In ASK_CLASS (bare_number=True) a bare number is the answer ("48", "72").
+        """
+        t = normalize_number_speech((text or "").lower())
+        for c in self.vehicle_classes.values():
+            if _has_word(t, c["match"]):
+                return c["id"]
+        if _has_word(t, UNSUPPORTED_CLASS_WORDS):
+            return "UNSUPPORTED"
+        by_volts = {str(c["volts"]): c["id"] for c in self.vehicle_classes.values()}
+        toks = t.split()
+        for i, tok in enumerate(toks):
+            num = re.fullmatch(r"-?\d+(?:\.\d+)?", tok)
+            num_v = re.fullmatch(r"(-?\d+(?:\.\d+)?)v", tok)
+            if not (num or num_v):
+                continue
+            value = num_v.group(1) if num_v else tok
+            said_volt = bool(num_v) or (i + 1 < len(toks) and toks[i + 1] in ("v", "volt", "volts"))
+            if bare_number:
+                return by_volts.get(value, "UNSUPPORTED")
+            after = toks[i + 1:i + 5]
+            if said_volt and any(_has_word(w, CLASS_CONTEXT_WORDS) for w in after):
+                return by_volts.get(value, "UNSUPPORTED")
+        return None
 
     def lookup(self, text: str) -> dict | None:
         """Return the single spec whose keywords match the query, else None (-> refusal)."""
@@ -228,8 +273,11 @@ class Corpus:
 @dataclass
 class Session:
     id: str
-    state: str = "INTAKE"  # INTAKE | SAFETY | AWAIT_READING | CONFIRM_READING | DIAGNOSED
+    state: str = "INTAKE"  # INTAKE | SAFETY | ASK_CLASS | AWAIT_READING | CONFIRM_READING | DIAGNOSED
     safety_index: int = 0
+    vehicle_class: str | None = None  # "48V" / "60V" once known
+    class_hint: str | None = None  # "UNSUPPORTED" if intake named a class we have no data for
+    class_hint_text: str | None = None
     step_id: str | None = None
     pending_value: float | None = None
     diagnosis: str | None = None
@@ -278,6 +326,14 @@ class Engine:
             if spec is None:
                 s.record("refusal", query=text)
                 return self._reply(s, REFUSAL, self._awaiting(s), refused=True)
+            if spec.get("vehicle_class"):  # class-specific number: only ever the session's own class
+                if s.vehicle_class is None:
+                    return self._reply(s, "Ye value vehicle class par depend karti hai. " + CLASS_QUESTION,
+                                       self._awaiting(s))
+                spec = self.corpus.for_class(spec["group"], s.vehicle_class)
+                if spec is None:
+                    s.record("refusal", query=text)
+                    return self._reply(s, REFUSAL, self._awaiting(s), refused=True)
             return self._reply(s, spec["text"], self._awaiting(s), citation=spec["citation"])
 
         handler = getattr(self, f"_on_{s.state.lower()}")
@@ -289,7 +345,15 @@ class Engine:
 
     # ---- state handlers ---------------------------------------------------
     def _on_intake(self, s: Session, t: str) -> dict:
+        cls = self.corpus.detect_class(t)
+        if cls == "UNSUPPORTED":  # refused after the safety checklist, never before it
+            s.class_hint, s.class_hint_text = cls, t
+        elif cls:
+            self._set_class(s, cls, source="intake")
         if not _has_word(t, self.tree["intake_keywords"]):
+            if s.vehicle_class:
+                return self._reply(s, f"Theek hai, {self._class_say(s)}. Batao, kya scooter charge nahi ho raha?",
+                                   "free")
             return self._reply(s, "Abhi main sirf EV scooter charging problem ke liye trained hoon. "
                                   "Batao, kya scooter charge nahi ho raha?", "free")
         s.record("tree_selected", tree=self.tree["id"])
@@ -298,7 +362,7 @@ class Engine:
             first = self.tree["safety_checklist"][0]["say"]
             return self._reply(s, "Ruko. Ye traction charging circuit hai, high voltage ho sakta hai. "
                                   "Controller ya battery abhi mat kholo. " + first, "yes_no")
-        return self._start_step(s, self.tree["steps"][0]["id"])
+        return self._after_safety(s)
 
     def _on_safety(self, s: Session, t: str) -> dict:
         checklist = self.tree["safety_checklist"]
@@ -312,11 +376,32 @@ class Engine:
         if s.safety_index < len(checklist):
             return self._reply(s, checklist[s.safety_index]["say"], "yes_no")
         s.record("safety_checklist_complete")
-        return self._start_step(s, self.tree["steps"][0]["id"], prefix="Shukriya, safety checklist complete. ")
+        return self._after_safety(s, prefix="Shukriya, safety checklist complete. ")
+
+    def _after_safety(self, s: Session, prefix: str = "") -> dict:
+        """Safety is done; diagnosis needs a supported vehicle class first."""
+        if s.vehicle_class:
+            return self._start_step(s, self.tree["steps"][0]["id"], prefix=prefix)
+        s.state = "ASK_CLASS"
+        if s.class_hint == "UNSUPPORTED":
+            s.record("class_refused", heard=s.class_hint_text, at="intake")
+            s.class_hint = s.class_hint_text = None
+            return self._reply(s, prefix + CLASS_REFUSAL, "class", refused=True)
+        return self._reply(s, prefix + CLASS_QUESTION, "class")
+
+    def _on_ask_class(self, s: Session, t: str) -> dict:
+        cls = self.corpus.detect_class(t, bare_number=True)
+        if cls == "UNSUPPORTED":
+            s.record("class_refused", heard=t, at="ask_class")
+            return self._reply(s, CLASS_REFUSAL, "class", refused=True)
+        if cls is None:
+            return self._reply(s, "Samajh nahi aaya. " + CLASS_QUESTION, "class")
+        self._set_class(s, cls, source="ask_class")
+        return self._start_step(s, self.tree["steps"][0]["id"], prefix=f"Theek hai, {self._class_say(s)}. ")
 
     def _on_await_reading(self, s: Session, t: str) -> dict:
         step = self.steps[s.step_id]
-        spec = self.corpus.specs[step["spec"]]
+        spec = self._step_spec(s, step)
         value = parse_reading(t, spec["unit"])
         if value is None:
             return self._reply(s, "Reading samajh nahi aayi. Sirf number aur unit bolo. " + step["say"], "reading")
@@ -330,15 +415,18 @@ class Engine:
 
     def _on_confirm_reading(self, s: Session, t: str) -> dict:
         step = self.steps[s.step_id]
-        spec = self.corpus.specs[step["spec"]]
+        spec = self._step_spec(s, step)
         if not is_yes(t):
             s.pending_value = None
             s.state = "AWAIT_READING"
             return self._reply(s, "Theek hai, reading dobara bolo.", "reading")
         value = s.pending_value
         ok = spec["min"] <= value <= spec["max"]
-        s.trace.append({"step": step["id"], "spec": spec["id"], "reading": fmt(value, spec["unit"]),
-                        "range": spec["text"], "citation": spec["citation"], "pass": ok})
+        entry = {"step": step["id"], "spec": spec["id"], "reading": fmt(value, spec["unit"]),
+                 "range": spec["text"], "citation": spec["citation"], "pass": ok}
+        if spec.get("vehicle_class"):
+            entry["vehicle_class"] = spec["vehicle_class"]
+        s.trace.append(entry)
         s.record("reading_confirmed", step=step["id"], reading=fmt(value, spec["unit"]), passed=ok)
         verdict = (f"{fmt(value, spec['unit'])} spec ke andar hai." if ok
                    else f"{fmt(value, spec['unit'])} spec se bahar hai.")
@@ -356,7 +444,22 @@ class Engine:
         s.state, s.step_id, s.pending_value = "AWAIT_READING", step_id, None
         step = self.steps[step_id]
         return self._reply(s, prefix + step["say"], "reading",
-                           citation=citation or self.corpus.specs[step["spec"]]["citation"])
+                           citation=citation or self._step_spec(s, step)["citation"])
+
+    def _step_spec(self, s: Session, step: dict) -> dict:
+        """A step's spec; a per-class map resolves to the session's class (set before any step starts)."""
+        ref = step["spec"]
+        if isinstance(ref, dict):
+            return self.corpus.specs[ref[s.vehicle_class]]
+        return self.corpus.specs[ref]
+
+    def _set_class(self, s: Session, cls: str, source: str) -> None:
+        s.vehicle_class = cls
+        s.class_hint = s.class_hint_text = None
+        s.record("vehicle_class_set", vehicle_class=cls, source=source)
+
+    def _class_say(self, s: Session) -> str:
+        return self.corpus.vehicle_classes[s.vehicle_class]["say"]
 
     def _diagnose(self, s: Session, diag: str, prefix: str = "", citation: str | None = None) -> dict:
         s.state, s.diagnosis = "DIAGNOSED", diag
@@ -373,7 +476,8 @@ class Engine:
         return self._reply(s, "Diagnostic steps abhi locked hain. Pehle safety. " + item, "yes_no")
 
     def _awaiting(self, s: Session) -> str:
-        return {"SAFETY": "yes_no", "AWAIT_READING": "reading", "CONFIRM_READING": "yes_no"}.get(s.state, "free")
+        return {"SAFETY": "yes_no", "ASK_CLASS": "class", "AWAIT_READING": "reading",
+                "CONFIRM_READING": "yes_no"}.get(s.state, "free")
 
     def _reply(self, s: Session, say: str, awaiting: str, **extra) -> dict:
         if s.state == "AWAIT_READING" and awaiting == "yes_no":
