@@ -79,14 +79,14 @@ There is **no separate official problem statement** on the website. The person's
 |---|---|
 | Something people in India do today by typing, tapping or filling forms | Mechanics look up specs by scrolling English PDFs, typing into chatbots, or tapping through diagnostic form wizards, and write the customer's explanation by hand (or don't) |
 | The main task done by speaking | The whole diagnosis is spoken: the mechanic says the symptom, answers the safety checklist, and reads multimeter values aloud; Mecmax speaks one step at a time and the customer note at the end |
-| One core flow, end to end, not a full product | One flow only: a 48–72 V e-scooter / e-rickshaw that won't charge, from symptom → SOP safety checklist → cheap checks with read-back → diagnosis → customer note |
+| One core flow, end to end, not a full product | One flow only: a 48 V or 60 V e-scooter that won't charge (72 V and e-rickshaws are refused for now), from symptom → SOP safety checklist → cheap checks with read-back → diagnosis → customer note |
 | For India | Hinglish voice, works on any phone browser, no scanner hardware, keyless by default |
 
 Theme: Livelihoods and small business (more correct first-time repairs per day for independent workshops, and more customer trust).
 
 ## 2. The idea (originally "UstaadVoice" in idea.pdf, now named **Mecmax**)
 
-A tap-to-talk (one tap per reading), Hinglish/regional-language voice co-pilot for independent Indian mechanics (EV 2W, BS6, inverter AC). It runs on any phone with an earpiece and needs no scanner hardware.
+A Hinglish/regional-language voice co-pilot (tap once to start; it listens again after each spoken step) for independent Indian mechanics. The idea covers EV 2W, BS6 and inverter AC; the Round 2 build supports only 48 V and 60 V e-scooters, and cars, 3W/4W, e-bus, BS6 and inverter AC are pitch roadmap wording only. It runs on any phone with an earpiece and needs no scanner hardware.
 
 Four pillars:
 1. **Tap-to-talk vernacular voice loop**: noise-tolerant VAD → Indic ASR (Sarvam Saaras) → one short spoken step at a time (Sarvam Bulbul TTS).
@@ -133,7 +133,7 @@ Point-by-point notes:
 
 ## 5. Build plan (prototype)
 
-Scope: **48–72 V e-scooters and e-rickshaws**, one symptom tree (not charging), 1–2 small cited documents. Content base: public BharatSkills/NIMI EV-mechanic material once its licence is confirmed; otherwise the fictional DS-1 sample. The safety step is an **SOP checklist with a timestamped log**, never "verification".
+Scope: **48–72 V e-scooters and e-rickshaws** (the C1 build supports 48 V and 60 V scooters only; 72 V and e-rickshaws are refused until revisited after 1E), one symptom tree (not charging), 1–2 small cited documents. Content base: public BharatSkills/NIMI EV-mechanic material once its licence is confirmed; otherwise the fictional DS-1 sample. The safety step is an **SOP checklist with a timestamped log**, never "verification".
 
 Architecture:
 - Frontend: a web app (mobile-first). A big tap-to-talk button, a transcript, the current step, and a lock indicator.
