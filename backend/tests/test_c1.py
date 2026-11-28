@@ -318,13 +318,20 @@ def test_risk_auto_cut_charger_false_refusal():
 
 # ---- BUGS (xfail strict) ------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="BUG: a supported class's match phrase ('60 volt') bypasses the "
-                   "vehicle-word rule, so a charger reading at intake sets the class")
 @pytest.mark.parametrize("intake", ["charger 60 volt de raha hai, phir bhi charge nahi ho raha",
-                                    "battery 48 volt dikha rahi, charge nahi ho raha"])
-def test_bug_reading_at_intake_sets_supported_class(intake):
+                                    "battery 48 volt dikha rahi, charge nahi ho raha",
+                                    "60v aa raha charger se, charge nahi ho raha"])
+def test_reading_at_intake_does_not_set_class(intake):
     e, sid, _ = start(intake)
-    assert e.sessions[sid].vehicle_class is None
+    assert e.sessions[sid].vehicle_class is None and "vehicle_class_set" not in kinds(e, sid)
+
+
+@pytest.mark.parametrize("intake,cls", [("48 volt wala scooter charge nahi", "48V"),
+                                        ("ye 60 volt ka scooter charge nahi le raha", "60V"),
+                                        ("gaadi 48 volt ki hai, charge nahi", "48V")])
+def test_intake_class_with_vehicle_word(intake, cls):
+    e, sid, _ = start(intake)
+    assert e.sessions[sid].vehicle_class == cls
 
 
 @pytest.mark.parametrize("answer", ["60 volt e-rickshaw", "e-rickshaw 48 volt", "48v toto"])
@@ -368,9 +375,7 @@ def test_negated_unsupported_vehicle_is_dropped():
     assert e.sessions[sid].vehicle_class == "48V"
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a later unsupported class at intake does not clear an earlier "
-                   "supported one, so 72 V work proceeds on 48 V specs")
-def test_bug_later_unsupported_class_keeps_old_class():
+def test_later_unsupported_class_clears_old_class():
     e, sid, r = start("48 volt bike", "nahi, 72 volt scooter charge nahi ho raha", *SAFETY)
     assert e.sessions[sid].vehicle_class is None and r["state"] == "ASK_CLASS" and r["refused"]
 
