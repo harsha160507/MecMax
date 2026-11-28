@@ -217,11 +217,12 @@ def test_spec_question_with_bata_do_is_answered():
 
 # ---- Bugs found while trying to break it (xfail strict) -----------------------
 
-@pytest.mark.xfail(strict=True, reason="sign dropped: '-56 volt'/'minus 56' read back as '56 volt' and pass spec")
-@pytest.mark.parametrize("text", ["-56 volt", "minus 56 volt"])
-def test_bug_negative_reading_sign_dropped(text):
-    v = parse_reading(text, "V")
-    assert v is None or v < 0
+@pytest.mark.parametrize("text", ["-56 volt", "minus 56 volt", "ऋण 56 volt", "minus chhappan volt"])
+def test_negative_reading_keeps_sign_and_is_rejected(text):
+    assert parse_reading(text, "V") == -56.0
+    e, sid, s = at_step("V")
+    r = e.turn(sid, text)
+    assert r["say"].startswith("Ye reading possible nahi lagti") and s.trace == []
 
 
 @pytest.mark.xfail(strict=True, reason="'1,000 ohm' parsed as 1.0 ohm, which passes the fuse spec (max 1.0)")
