@@ -63,6 +63,8 @@ UNIT_WORDS = {"वोल्ट": "volt", "ओम": "ohm", "किलो": "kilo"
 _DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 _LITERAL_NUM = re.compile(r"^\d+(?:[.,]\d+)?$")
 _STRIP = ",;:!?।\"'()"
+# "56..2", "56 . 2", "56. 2", "56।2", "56.2.3": ambiguous, so ask again instead of guessing 56 or 56.2.
+_MALFORMED_DECIMAL = re.compile(r"\d\s*[.।]{2,}\s*\d|\d\s+[.।]\s*\d|\d[.।]\s+\d|\d।\d|\d\.\d+\.\d")
 
 
 def has_literal_digits(text: str) -> bool:
@@ -178,6 +180,8 @@ def parse_reading(text: str, unit: str) -> float | None:
     # Spelled-out words don't override it, so "open hai, do baar dekha" stays open circuit.
     if _has_word(t, OPEN_WORDS) and not has_literal_digits(t):
         return math.inf
+    if _MALFORMED_DECIMAL.search(t.translate(_DEV_DIGITS)):
+        return None
     t = normalize_number_speech(t)
     # Grouping commas ("1,000", "10,200", "1,00,000") are dropped; a comma is a decimal mark only
     # when it is not followed by exactly three digits ("56,2" -> 56.2).

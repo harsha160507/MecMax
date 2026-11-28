@@ -273,7 +273,14 @@ def test_bug_question_with_digits_is_treated_as_reading(q):
     assert r["citation"] is not None and r["state"] == "AWAIT_READING"
 
 
-@pytest.mark.xfail(strict=True, reason="'56..2' / '56 . 2' / '56।2' silently become 56.0, not rejected")
-@pytest.mark.parametrize("text", ["56..2 volt", "56 . 2 volt", "56।2 volt"])
-def test_bug_malformed_decimal_truncated(text):
-    assert parse_reading(text, "V") in (None, 56.2)
+@pytest.mark.parametrize("text", ["56..2 volt", "56 . 2 volt", "56।2 volt", "56.2.3 volt", "५६..२ volt"])
+def test_malformed_decimal_asks_again(text):
+    assert parse_reading(text, "V") is None
+    e, sid, s = at_step("V")
+    r = e.turn(sid, text)
+    assert r["say"].startswith("Reading samajh nahi aayi") and r["state"] == "AWAIT_READING"
+
+
+@pytest.mark.parametrize("text,expected", [("56.2 volt", 56.2), ("56.2 volt.", 56.2), ("५६.२", 56.2)])
+def test_clean_decimal_still_parses(text, expected):
+    assert parse_reading(text, "V") == expected
