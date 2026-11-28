@@ -2,7 +2,7 @@
 
 A Hinglish voice co-pilot (tap once to start; it listens again after each spoken step, tap to stop) for independent Indian mechanics. The prototype covers one flow: **an EV scooter that won't charge.**
 
-- **Safety lock:** high-voltage steps stay locked until the mechanic says yes to each item on a safety checklist. Every confirmation is logged with a timestamp.
+- **Safety lock:** high-voltage steps stay locked until the mechanic says yes to each item on an SOP checklist. Every confirmation is logged with a timestamp.
 - **No guessing:** every number Mecmax says comes from a cited manual entry. If a spec isn't in the manual, it refuses to answer.
 - **Read-back:** it repeats every reading the mechanic says ("Aapne 56.2 volt bola, sahi hai?") before it compares it with the spec.
 - **Cheap checks first:** charger → fuse → thermistor, before anyone opens the controller or BMS.
@@ -34,7 +34,7 @@ pytest -q
 
 ## Important
 
-`backend/data/corpus_demo_ds1.json` describes a **fictional** scooter (DS-1). Its values are invented for the demo and **are not real OEM specs.** Mecmax is an assistant, not a safety certifier.
+`backend/data/corpus_demo_ds1.json` describes a **fictional** scooter (DS-1). Its values are invented for the demo and **are not real OEM specs.** Mecmax is an assistant, not a safety certifier. Supported today: 48 V and 60 V e-scooters only; 72 V scooters, e-rickshaws and other vehicles are refused.
 
 ## Known limits
 

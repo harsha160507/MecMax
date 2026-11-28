@@ -20,7 +20,7 @@ All times are IST. Each block has a time box. If a block runs over, apply its cu
 ## Locked decisions (from the coordinator chat; don't reopen)
 
 - Keep Mecmax. No pivot.
-- **Scope:** 48–72 V electric two-wheelers (e-scooters) and e-rickshaws, one symptom: "not charging". BS6 and inverter AC appear only on the roadmap slide.
+- **Scope:** 48–72 V electric two-wheelers (e-scooters) and e-rickshaws, one symptom: "not charging". BS6 and inverter AC appear only on the roadmap slide. *(C1 trimmed by the user: 48 V and 60 V scooters only; cars, 3W/4W, e-bus, 72 V and e-rickshaws are pitch roadmap wording only, revisit after 1E.)*
 - **Readings:** read back every number **and** reject values outside a physically plausible range before the read-back.
 - **Safety step** is framed as an **SOP checklist with a timestamped log**. Never call it "verification" or "guaranteed safe".
 - **Content source:** public BharatSkills / NIMI EV-mechanic course material, used only after its licence is checked. Fallback: keep the clearly labelled fictional DS-1 sample manual.
@@ -63,7 +63,7 @@ Slides (map 1:1 to the required sections):
 5. **Dependencies and what if they get costly or stop**: Web Speech API (browser), Sarvam Saaras/Bulbul (optional), no LLM needed for numbers. Fallbacks: keyless mode is the default; the provider interface is swappable; open Indic models (AI4Bharat IndicConformer / Indic-TTS); cached common prompts. Sarvam pricing only with a link to the official page.
 6. **Unit economics**: rough cost per diagnosis in keyless vs Sarvam mode; pricing idea (per job or a cheap monthly plan).
 7. **Liability**: an assistant, not a certifier; SOP checklist + audit log; refuses unknown specs.
-8. **Launch plan**: pilot with 5–10 workshops in one city, ITI/BharatSkills partnership for content, then OEM/fleet (e-rickshaw) partners; roadmap BS6 → inverter AC → more languages.
+8. **Launch plan**: pilot with 5–10 workshops in one city, ITI/BharatSkills partnership for content, then OEM/fleet (e-rickshaw) partners; roadmap 72 V scooters and e-rickshaws → more EV models (3W/4W, e-bus) → BS6 → inverter AC → more languages. Never claim support for anything beyond 48 V and 60 V scooters.
 
 Cut line: slides 6–7 merge into one.
 
