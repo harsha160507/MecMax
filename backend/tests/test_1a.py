@@ -13,7 +13,7 @@ from app.engine import Engine, normalize_number_speech, parse_reading
 from app.main import app
 
 SAFETY = ["48 volt scooter charge nahi ho raha", "haan key off hai", "haan MCB nikal diya", "haan gloves pehne hain",
-          "haan 5 minute ho gaya"]
+          "haan 5 minute ho gaya", "haan"]  # last "haan" confirms the 48 V class read-back
 TO_STEP = {"V": [], "ohm": ["56.2 volt", "haan"], "kohm": ["56.2 volt", "haan", "0.2 ohm", "haan"]}
 REJECT = "Ye reading possible nahi lagti, dobara measure karo."
 
