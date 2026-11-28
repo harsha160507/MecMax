@@ -6,4 +6,5 @@ COPY backend backend
 COPY frontend frontend
 WORKDIR /srv/backend
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Sessions are kept in memory, so run exactly one process (one uvicorn worker).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

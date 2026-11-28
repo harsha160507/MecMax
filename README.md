@@ -25,6 +25,8 @@ uvicorn app.main:app --reload   # http://localhost:8000
 pytest -q
 ```
 
+Run a single server process (one uvicorn worker): sessions live in memory, capped at the 200 most recently used.
+
 ## Modes
 
 | Mode | When | Speech |
