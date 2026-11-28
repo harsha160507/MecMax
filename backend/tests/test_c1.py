@@ -242,10 +242,13 @@ def test_spec_question_await_reading_answers_own_class_only(intake, want, never)
     assert want in r["say"] and never not in r["say"] and r["citation"]
 
 
-def test_class_agnostic_spec_answered_in_ask_class():
+def test_class_agnostic_spec_withheld_in_ask_class():
+    """CR-3 (docs/REVIEW_1B.md): every DS-1 number is for a supported scooter, so even the fuse value
+    waits for a confirmed class."""
     e, sid = at_ask_class()
     r = e.turn(sid, "fuse kitna hona chahiye")
-    assert r["state"] == "ASK_CLASS" and "1.0 ohm" in r["say"] and r["citation"]
+    assert r["state"] == "ASK_CLASS" and "1.0 ohm" not in r["say"] and r["citation"] is None
+    assert CLASS_QUESTION in r["say"]
 
 
 @pytest.mark.parametrize("q", ["72 volt scooter ka charger output kitna hai?", "60 volt charger ka output kitna?"])

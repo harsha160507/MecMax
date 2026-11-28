@@ -432,13 +432,21 @@ class Engine:
             if spec is None:
                 s.record("refusal", query=text)
                 return self._reply(s, REFUSAL, self._awaiting(s), refused=True)
-            if spec.get("vehicle_class"):  # class-specific number: only ever the session's own, confirmed class
-                if s.state == "CONFIRM_CLASS":
-                    return self._reply(s, "Pehle vehicle class confirm karo. " + self._class_readback(s),
-                                       "yes_no")
-                if s.vehicle_class is None or not s.class_confirmed:
+            # Every DS-1 number is for a supported scooter, so none is spoken before the class is confirmed,
+            # including the class-independent fuse/thermistor/aux values (never for an e-rickshaw).
+            if s.state == "CONFIRM_CLASS":
+                return self._reply(s, "Pehle vehicle class confirm karo. " + self._class_readback(s), "yes_no")
+            if not s.class_confirmed:
+                if spec.get("vehicle_class"):
                     return self._reply(s, "Ye value vehicle class par depend karti hai. " + CLASS_QUESTION,
                                        self._awaiting(s))
+                if not self._sop_complete(s):  # no spec number before this job's SOP checklist is complete
+                    s.record("spec_withheld", query=text, reason="sop_checklist_not_done")
+                    return self._reply(s, SPEC_BEFORE_SOP, self._awaiting(s))
+                s.record("spec_withheld", query=text, reason="vehicle_class_not_confirmed")
+                return self._reply(s, "Spec ki value vehicle class confirm hone ke baad hi bataunga. "
+                                      + CLASS_QUESTION, self._awaiting(s))
+            if spec.get("vehicle_class"):  # class-specific number: only ever the session's own, confirmed class
                 if asked_class and asked_class != s.vehicle_class:  # never the session's number for another class
                     s.record("refusal", query=text, reason="other_vehicle_class")
                     return self._reply(s, f"Is job mein {self._class_say(s)} hai. Dusri class ka spec main is job "
@@ -447,9 +455,6 @@ class Engine:
                 if spec is None:
                     s.record("refusal", query=text)
                     return self._reply(s, REFUSAL, self._awaiting(s), refused=True)
-            if not self._sop_complete(s):  # no spec number before this job's SOP checklist is complete
-                s.record("spec_withheld", query=text, reason="sop_checklist_not_done")
-                return self._reply(s, SPEC_BEFORE_SOP, self._awaiting(s))
             return self._reply(s, spec["text"], self._awaiting(s), citation=spec["citation"])
 
         handler = getattr(self, f"_on_{s.state.lower()}")
