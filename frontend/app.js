@@ -1,0 +1,106 @@
+// Keyless voice loop: browser ASR (Web Speech API) + browser TTS (speechSynthesis).
+// A text box is always available as a fallback (Firefox, no mic, very noisy room).
+const $ = (id) => document.getElementById(id);
+let sessionId = null;
+
+const DEMO_SCRIPT = [
+  "Yaar, ye EV scooter charge nahi le raha, controller khol ke dekhu kya?",
+  "haan key off hai", "haan MCB nikal diya", "haan gloves pehne hain", "haan paanch minute ho gaya",
+  "56.2 volt", "haan",
+  "0.2 ohm", "haan",
+  "aftermarket controller ka torque kitna hai?",
+  "OL aa raha hai, open hai", "haan",
+  "customer ke liye voice note bana do",
+];
+
+function speak(text) {
+  return new Promise((resolve) => {
+    if (!("speechSynthesis" in window)) return resolve();
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "hi-IN";
+    u.rate = 1.0;
+    u.onend = u.onerror = resolve;
+    setTimeout(resolve, 1500 + text.length * 80); // some browsers never fire onend
+    speechSynthesis.speak(u);
+  });
+}
+
+function render(r) {
+  $("say").textContent = r.say;
+  $("say").classList.toggle("refused", !!r.refused);
+  $("lock").textContent = r.locked ? "🔒 HV locked" : "🔓 Unlocked";
+  $("lock").className = "pill " + (r.locked ? "locked" : "unlocked");
+  const c = $("citation");
+  c.hidden = !r.citation;
+  c.textContent = r.citation ? "Source: " + r.citation : "";
+  if (r.voice_note) {
+    $("note").hidden = false;
+    $("noteText").textContent = r.voice_note.text;
+    $("wa").href = "https://wa.me/?text=" + encodeURIComponent(r.voice_note.text);
+  }
+  refreshLog();
+}
+
+async function api(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined });
+  return res.json();
+}
+
+async function start() {
+  const r = await api("/api/session");
+  sessionId = r.session_id;
+  $("mode").textContent = r.speech_mode === "SARVAM" ? "Sarvam speech" : "Keyless mode";
+  $("note").hidden = true;
+  render(r);
+}
+
+async function send(text) {
+  if (!text.trim()) return;
+  $("heard").textContent = "🗣️ " + text;
+  const r = await api("/api/turn", { session_id: sessionId, text });
+  render(r);
+  await speak(r.say);
+  return r;
+}
+
+async function refreshLog() {
+  if (!sessionId) return;
+  const res = await fetch(`/api/session/${sessionId}/log`);
+  const { log } = await res.json();
+  $("log").innerHTML = log.filter((e) => e.kind !== "said" && e.kind !== "heard")
+    .map((e) => `<li>${e.t} · ${e.kind}${e.item ? " · " + e.item : ""}${e.step ? " · " + e.step : ""}</li>`).join("");
+}
+
+// ---- browser speech recognition -----------------------------------------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+if (SR) {
+  rec = new SR();
+  rec.lang = "hi-IN";
+  rec.interimResults = false;
+  rec.onresult = (e) => send(e.results[0][0].transcript);
+  rec.onend = () => { $("talk").classList.remove("listening"); $("talk").textContent = "🎙️ Tap to talk"; };
+  rec.onerror = (e) => { $("heard").textContent = "Mic error: " + e.error + ". Use the text box."; };
+} else {
+  $("talk").textContent = "🎙️ Voice not supported here. Use Chrome, or type below.";
+  $("talk").disabled = true;
+}
+
+$("talk").onclick = () => {
+  if (!rec) return;
+  speechSynthesis.cancel();
+  $("talk").classList.add("listening");
+  $("talk").textContent = "Sun raha hoon…";
+  rec.start();
+};
+$("typed").onsubmit = (e) => { e.preventDefault(); send($("text").value); $("text").value = ""; };
+$("reset").onclick = start;
+$("play").onclick = () => speak($("noteText").textContent);
+$("demo").onclick = async () => {
+  await start();
+  for (const line of DEMO_SCRIPT) { await send(line); await new Promise((r) => setTimeout(r, 400)); }
+};
+
+start();

@@ -1,0 +1,8 @@
+services:
+  mecmax:
+    build: .
+    ports:
+      - "8000:8000"
+    # Keys are optional. With none set the app runs in KEYLESS mode (browser speech).
+    environment:
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
