@@ -36,6 +36,13 @@ pytest -q
 
 `backend/data/corpus_demo_ds1.json` describes a **fictional** scooter (DS-1). Its values are invented for the demo and **are not real OEM specs.** Mecmax is an assistant, not a safety certifier.
 
+## Known limits
+
+Every reading is range-checked and then read back ("Aapne 56.2 volt bola, sahi hai?") before it is compared, so these are caught at the read-back step:
+
+- **Number words used as filler become readings.** "Ek minute ruko" while a reading is expected is heard as "1 volt" and read back. The mechanic says "nahi" and repeats the reading. (Test: `test_bug_filler_number_word_becomes_reading`, xfail.)
+- **A spec question that contains digits is treated as a reading.** "12v aux ka voltage kitna hona chahiye" is parsed as a 12 V reading, so a question with a number in it can't reach its spec. Ask without the number ("auxiliary supply kitna hona chahiye"). (Test: `test_bug_question_with_digits_is_treated_as_reading`, xfail.)
+
 ## Layout
 
 ```
