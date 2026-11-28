@@ -29,7 +29,8 @@ QUESTION_WORDS = ["kitna", "kitni", "spec", "torque", "tolerance", "value kya", 
                   "range", "rating", "how much", "what is"]
 NOTE_WORDS = ["customer note", "note bana", "voice note", "customer", "grahak", "message bana"]
 RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
-
+ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
+ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
 REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
            "Iske liye OEM manual ya authorised service se confirm karo.")
 CLASS_QUESTION = "Scooter kitne volt ka hai: 48 volt ya 60 volt?"
@@ -44,6 +45,38 @@ CLASS_CONTEXT_WORDS = ["scooter", "battery", "gaadi", "gadi", "vehicle", "wala",
 # "mera scooter 60 volt hai": a vehicle noun just before "<n> volt ka/ki/ke/hai" also makes it the class.
 VEHICLE_NOUNS = {"scooter", "gaadi", "gadi", "bike", "vehicle", "स्कूटर", "गाड़ी"}
 NEGATION_WORDS = {"nahi", "nahin", "nhi", "nai", "not", "no", "नहीं"}
+
+
+def _tokens(text: str) -> list[str]:
+    return [w.strip(".") for w in re.findall(r"[\w.]+", (text or "").lower()) if w.strip(".")]
+
+
+def is_echo(heard: str, last_said: str | None) -> bool:
+    """True when the mic most likely picked up Mecmax's own TTS instead of the mechanic.
+
+    At least 3 heard tokens, and a contiguous run of at least 70% of them appears in the last spoken prompt.
+    Not an echo if the heard text adds a yes/no word or a number the prompt did not contain
+    ("haan gloves pehne hain" answers "gloves pehne hain?"; "72 volt scooter..." adds new information).
+    """
+    if not last_said:
+        return False
+    heard_toks, said_toks = _tokens(heard), _tokens(last_said)
+    if len(heard_toks) < 3:
+        return False
+    best = 0
+    for i in range(len(heard_toks)):
+        for j in range(len(said_toks)):
+            k = 0
+            while i + k < len(heard_toks) and j + k < len(said_toks) and heard_toks[i + k] == said_toks[j + k]:
+                k += 1
+            best = max(best, k)
+    if best < max(3, 0.7 * len(heard_toks)):
+        return False
+    said_set = set(said_toks)
+    extra = [w for w in heard_toks if w not in said_set]
+    if any(re.search(r"\d", w) for w in extra):
+        return False
+    return not (_has_word(" ".join(extra), YES_WORDS) or _has_word(" ".join(extra), NO_WORDS))
 
 
 def _has_word(text: str, words: list[str]) -> bool:
@@ -341,7 +374,16 @@ class Engine:
     def turn(self, session_id: str, text: str) -> dict:
         s = self.sessions[session_id]
         t = (text or "").strip().lower()
+        last_said = next((e["text"] for e in reversed(s.log) if e["kind"] == "said"), None)
         s.record("heard", text=text)
+
+        # Echo defence: with auto re-listen the mic can hear Mecmax's own prompt. Never let it count as a
+        # confirmation or a reading. (INTAKE and ASK_CLASS are left out: genuine answers there repeat the prompt's
+        # words, and an echo there cannot confirm anything; the SOP checklist and read-backs still follow.)
+        if s.state in ECHO_GUARDED_STATES and is_echo(t, last_said):
+            s.record("echo_ignored", heard=text)
+            say = ECHO_REPLY + (last_said if not last_said.startswith(ECHO_REPLY) else last_said[len(ECHO_REPLY):])
+            return self._reply(s, say, self._awaiting(s))
 
         if _has_word(t, RESET_WORDS):
             self.sessions[session_id] = Session(id=session_id)
