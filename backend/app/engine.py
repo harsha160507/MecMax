@@ -157,6 +157,9 @@ def parse_reading(text: str, unit: str) -> float | None:
     if _has_word(t, OPEN_WORDS):
         return math.inf
     t = normalize_number_speech(t)
+    # Grouping commas ("1,000", "10,200", "1,00,000") are dropped; a comma is a decimal mark only
+    # when it is not followed by exactly three digits ("56,2" -> 56.2).
+    t = re.sub(r"\d{1,3}(?:,\d{2})*,\d{3}(?![\d,])", lambda g: g.group(0).replace(",", ""), t)
     m = re.search(r"(?:(-|−|minus|ऋण)\s*)?(\d+(?:[.,]\d+)?)\s*(k|kilo|kohm|kiloohm|kilo-ohm|kΩ)?\s*(ohm|Ω|volt|v)?", t)
     if not m:
         return None

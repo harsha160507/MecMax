@@ -225,9 +225,11 @@ def test_negative_reading_keeps_sign_and_is_rejected(text):
     assert r["say"].startswith("Ye reading possible nahi lagti") and s.trace == []
 
 
-@pytest.mark.xfail(strict=True, reason="'1,000 ohm' parsed as 1.0 ohm, which passes the fuse spec (max 1.0)")
-def test_bug_thousands_separator():
+def test_thousands_separator():
     assert parse_reading("1,000 ohm", "ohm") == 1000.0
+    assert parse_reading("1,00,000 ohm", "ohm") == 100000.0
+    assert parse_reading("10,200 ohm", "kohm") == pytest.approx(10.2)
+    assert parse_reading("56,2 volt", "V") == 56.2  # decimal comma still works
 
 
 @pytest.mark.xfail(strict=True, reason="'hazaar' unsupported: 'ek hazaar ohm' -> 1 ohm, passes the fuse spec")
