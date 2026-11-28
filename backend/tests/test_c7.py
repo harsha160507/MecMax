@@ -50,3 +50,30 @@ def test_success_returns_audio(monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "dummy")
     monkeypatch.setattr(sarvam, "synthesize", lambda *a, **k: b"ID3audio")
     assert providers.tts_or_fallback("x") == {"audio": b"ID3audio", "provider": "SARVAM"}
+
+
+def test_api_tts_and_health(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    client = TestClient(app)
+
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    assert client.get("/api/health").json()["tts"] == "browser"
+    r = client.post("/api/tts", json={"text": "namaste"})
+    assert r.status_code == 200
+    assert r.json() == {"fallback": "browser", "provider": "KEYLESS", "reason": "Sarvam key not set"}
+
+    monkeypatch.setenv("SARVAM_API_KEY", "dummy")
+    assert "tts" not in client.get("/api/health").json()
+
+    def boom(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(sarvam, "synthesize", boom)
+    r = client.post("/api/tts", json={"text": "namaste"})
+    assert r.status_code == 200 and r.json()["fallback"] == "browser"
+
+    seen = []
+    monkeypatch.setattr(sarvam, "synthesize", lambda text, lang="hi-IN": seen.append(text) or b"ID3audio")
+    r = client.post("/api/tts", json={"text": "a" * 900})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3audio"
+    assert len(seen[0]) == 500

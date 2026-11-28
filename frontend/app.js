@@ -2,6 +2,7 @@
 // A text box is always available as a fallback (Firefox, no mic, very noisy room).
 const $ = (id) => document.getElementById(id);
 let sessionId = null;
+let speechMode = "KEYLESS"; // from /api/health; only SARVAM tries server TTS for the customer note
 
 const DEMO_SCRIPT = [
   "Yaar, ye 48 volt ka EV scooter charge nahi le raha, controller khol ke dekhu kya?",
@@ -81,6 +82,7 @@ async function loadMode() {
     if (!res.ok) throw new Error(res.status);
     const h = await res.json();
     $("mode").textContent = h.mode_label || "mode unknown";
+    speechMode = h.speech_mode === "SARVAM" ? "SARVAM" : "KEYLESS";
   } catch {
     $("mode").textContent = "mode unknown";
   }
@@ -207,7 +209,24 @@ $("typed").onsubmit = (e) => {
 };
 $("reset").onclick = start;
 $("download").onclick = downloadLog;
-$("play").onclick = () => speak($("noteText").textContent);
+// C7: in SARVAM mode try server audio first; a JSON fallback, HTTP error or network error uses browser speech.
+// In KEYLESS mode no extra request is made.
+async function playNote() {
+  const text = $("noteText").textContent;
+  if (speechMode !== "SARVAM") return speak(text);
+  try {
+    const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }) });
+    if (!res.ok || !(res.headers.get("content-type") || "").startsWith("audio/")) return speak(text);
+    const url = URL.createObjectURL(await res.blob());
+    const audio = new Audio(url);
+    audio.onended = audio.onerror = () => URL.revokeObjectURL(url);
+    await audio.play();
+  } catch {
+    return speak(text);
+  }
+}
+$("play").onclick = playNote;
 $("demo").onclick = async () => {
   if (listening) stopListening("Mic band (scripted demo).");
   try {

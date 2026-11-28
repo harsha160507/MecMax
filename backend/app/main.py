@@ -1,12 +1,12 @@
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .engine import Engine
-from .providers import mode_label, speech_mode
+from .engine import MAX_HEARD_CHARS, Engine
+from .providers import mode_label, speech_mode, tts_or_fallback
 
 app = FastAPI(title="Mecmax")
 engine = Engine()
@@ -21,10 +21,26 @@ class Turn(BaseModel):
     text: str
 
 
+class TtsRequest(BaseModel):
+    text: str
+
+
 @app.get("/api/health")
 def health():
-    return {"ok": True, "speech_mode": speech_mode(), "mode_label": mode_label(),
-            "corpus": engine.corpus.document}
+    mode = speech_mode()
+    body = {"ok": True, "speech_mode": mode, "mode_label": mode_label(), "corpus": engine.corpus.document}
+    if mode == "KEYLESS":
+        body["tts"] = "browser"
+    return body
+
+
+@app.post("/api/tts")
+def tts(body: TtsRequest):
+    """Server TTS for the customer note. Any provider error or timeout gives a 200 browser fallback."""
+    r = tts_or_fallback(body.text[:MAX_HEARD_CHARS])
+    if r.get("audio"):
+        return Response(content=r["audio"], media_type="audio/mpeg")
+    return {"fallback": "browser", "provider": "KEYLESS", "reason": r.get("reason", "provider unavailable")}
 
 
 @app.post("/api/session")
