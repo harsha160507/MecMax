@@ -1,0 +1,101 @@
+# Mecmax: Round 2 build plan (through submission)
+
+Written 28 Nov 2026, ~20:00 IST. **Hard deadline: 30 Nov 2026, 11:59 pm IST, one submission only (team locks on submit).**
+Our own target: **submit by 30 Nov, 6:00 pm IST**, which leaves a 6-hour buffer for upload or form problems.
+
+All times are IST. Each block has a time box. If a block runs over, apply its cut line and move on. The submission phase is never cut.
+
+## What the official rules require (and where each item is covered)
+
+| Requirement (official Round 2 rules) | Covered in |
+|---|---|
+| Theme: Livelihoods and small business | Deck §1–2 (independent mechanics' income) |
+| Public GitHub repo | Phase 5, step 1 (flip back to public) |
+| `docker compose up` starts and shows the main screen with **no secret keys**; keyed features may say "key not set" | Already true. Re-checked in Phase 1 (C6) and Phase 5 |
+| ~300+ lines of our own code | ~475 lines today (engine + API + frontend), plus tests. Re-counted in Phase 5 |
+| YouTube demo, up to 3 min | Phase 3 |
+| Pitch deck PDF, readable as text: problem/solution, users and how many, dependencies (voice tools, models) and what happens if they get costly or stop, launch plan | Phase 2 |
+| Optional live link (small bonus) | Phase 4 (cut first if behind) |
+
+## Locked decisions (from the coordinator chat; don't reopen)
+
+- Keep Mecmax. No pivot.
+- **Scope:** 48–72 V electric two-wheelers (e-scooters) and e-rickshaws, one symptom: "not charging". BS6 and inverter AC appear only on the roadmap slide.
+- **Readings:** read back every number **and** reject values outside a physically plausible range before the read-back.
+- **Safety step** is framed as an **SOP checklist with a timestamped log**. Never call it "verification" or "guaranteed safe".
+- **Content source:** public BharatSkills / NIMI EV-mechanic course material, used only after its licence is checked. Fallback: keep the clearly labelled fictional DS-1 sample manual.
+- **Statistics:** every number in the deck has a source link, or it is cut. The FY26 EV sales figure and the Sarvam prices from another AI's analysis are **unverified**. Don't use them until a primary source is found.
+
+---
+
+## Phase 0: Housekeeping (28 Nov, 8:00–9:00 pm)
+
+- [ ] **0.1 Make the repo private** (person, GitHub settings; the build environment can't change repo settings). Settings → General → Danger Zone → Change visibility → Private.
+- [ ] **0.2 Paste the official Round 2 problem statement and rules** into the project notes §1a, word for word. *(10 min)*
+- [ ] **0.3 Fix the bare `pytest -q`**. It currently fails with `ModuleNotFoundError: app`; only `python -m pytest` works. Add `backend/pytest.ini` with `pythonpath = .`. *(5 min)*
+- [ ] **0.4 Confirm with the person:** solo or team (team locks on submit), and who records the video.
+
+## Phase 1: Code (28 Nov 9:00 pm → 29 Nov 3:00 pm, ~10 working hours)
+
+In priority order. Each item ships with tests in `backend/tests/`. Run `/review` (gstack) before each push.
+
+| # | Item | Box | Cut line if behind |
+|---|---|---|---|
+| C1 | **Vehicle class at intake**: 48 V / 60 V / 72 V scooter, or e-rickshaw. Charger-output spec chosen per class from the corpus (one cited entry per class). Unknown class → refusal. | 2 h | Keep 48 V + 60 V scooter only |
+| C2 | **Plausibility rejection**: each corpus spec gets `plausible_min/plausible_max` (labelled "sanity bound, not a spec", with its own citation note). A heard value outside it gets "Ye reading possible nahi lagti, dobara measure karo" *before* the read-back. Log the rejection. | 1.5 h | Never cut (safety) |
+| C3 | **SOP checklist + audit log**: rename UI text from "verified" to "SOP checklist". Add a "Download job log" button (JSON from `/api/session/{id}/log`, with timestamps, readings, citations, refusals). | 1.5 h | Skip the download button; keep the on-screen log |
+| C4 | **Corpus from public material**: check the BharatSkills/NIMI EV mechanic licence (time-boxed). If it allows reuse with attribution, cite generic SOP steps (isolation, PPE, discharge wait) to it. Vehicle values stay in the fictional DS-1 sample and are labelled as such. | 1.5 h | Use DS-1 only, and say "licence not yet confirmed" in the deck |
+| C5 | **Customer voice note**: keyless mode = text + browser TTS playback + `wa.me` link with the text. Add one pre-recorded sample `.mp3` for the demo. Don't claim the WhatsApp API. | 1 h | Text + `wa.me` only |
+| C6 | **Mode status in the UI**: "KEYLESS mode, Sarvam key not set" badge from `/api/health`. | 0.5 h | Never cut (rule) |
+| C7 | **Sarvam provider** (`providers/sarvam.py`): Saaras ASR + Bulbul TTS when `SARVAM_API_KEY` is set, with fallback to keyless on any error. | 2 h | Leave as a documented stub that says "key not set" (allowed by the rules) |
+
+Done when: `cd backend && pytest -q` is green, `docker compose up --build` from a fresh clone shows the main screen with no `.env`, and the scripted demo runs end to end. Merge to `main` by **29 Nov 3:00 pm**.
+
+## Phase 2: Pitch deck PDF (29 Nov 3:00 → 8:00 pm)
+
+Write it as Markdown in `docs/deck.md`, then export to PDF with real text (gstack `/make-pdf`, or an Artifact slide deck exported as PDF). **No image-only slides**, because judges read it as text. Run `/office-hours` (gstack) on the draft for critique.
+
+Slides (map 1:1 to the required sections):
+1. **Problem**: independent EV-2W and e-rickshaw mechanics work with greasy hands, can't read PDFs mid-job, and face high-voltage risk. Every stat is sourced (candidates: Vahan dashboard for EV registrations, SMEV, NSDC/ASDC skills-gap reports) or cut.
+2. **Fit to the Round 2 statement + theme** (Livelihoods and small business): fewer wrong part swaps means more jobs per day and more customer trust.
+3. **Solution**: voice loop, SOP safety checklist + log, cited specs + refusal, read-back + plausibility check, customer voice note.
+4. **Users and how many**: target segment (independent 2W/e-rickshaw workshops), with a sourced count or a clearly labelled estimate and its method.
+5. **Dependencies and what if they get costly or stop**: Web Speech API (browser), Sarvam Saaras/Bulbul (optional), no LLM needed for numbers. Fallbacks: keyless mode is the default; the provider interface is swappable; open Indic models (AI4Bharat IndicConformer / Indic-TTS); cached common prompts. Sarvam pricing only with a link to the official page.
+6. **Unit economics**: rough cost per diagnosis in keyless vs Sarvam mode; pricing idea (per job or a cheap monthly plan).
+7. **Liability**: an assistant, not a certifier; SOP checklist + audit log; refuses unknown specs.
+8. **Launch plan**: pilot with 5–10 workshops in one city, ITI/BharatSkills partnership for content, then OEM/fleet (e-rickshaw) partners; roadmap BS6 → inverter AC → more languages.
+
+Cut line: slides 6–7 merge into one.
+
+## Phase 3: Demo video (29 Nov 8:00 → 11:00 pm)
+
+- [ ] Rehearse `docs/demo-script.md` twice (update it for vehicle class + plausibility rejection).
+- [ ] Record ≤ 3:00 (phone camera on the "mechanic" + screen capture). Show: safety lock → a deliberately absurd reading rejected → read-back → refusal → customer voice note → 5 s showing `docker compose up` with no keys. Briefly show that it was built by voice with Wispr Flow.
+- [ ] Upload to YouTube. Use "Unlisted" unless the rules ask for public. Check the link opens in a logged-out window.
+
+Cut line: one take with the scripted-demo button instead of a live mic.
+
+## Phase 4: Optional live link (30 Nov 9:00 am → 12:00 pm)
+
+Deploy the same Docker image keyless to a free host (e.g. Render or Hugging Face Spaces, Docker SDK). It needs HTTPS for the mic to work. **Cut first** if anything earlier slipped.
+
+## Phase 5: Submission (30 Nov 12:00 → 6:00 pm, with buffer to 11:59 pm)
+
+1. [ ] **Pre-public safety check**: no `.env`, keys or personal data in the repo or its history (`git log -p | grep -i key`). Then **flip the repo back to Public** (Settings → Danger Zone → Change visibility → Public). **This is mandatory; a private repo fails the rules.**
+2. [ ] Fresh clone in a new folder → `docker compose up --build` with no `.env` → main screen loads. Screenshot it.
+3. [ ] Line count of our own code (`backend/app`, `frontend`, tests) is ≥ 300.
+4. [ ] README: one-command run, a link to the video, a link to the deck, a link to the live site if any, and the "fictional DS-1 sample data" disclaimer.
+5. [ ] Open the YouTube link and the PDF logged out. Check that the PDF text is selectable.
+6. [ ] Submit **once** (team locks). Save the confirmation screenshot.
+
+## Timeline at a glance
+
+| When (IST) | What |
+|---|---|
+| 28 Nov 8–9 pm | Phase 0: private repo, paste rules, pytest fix |
+| 28 Nov 9 pm → 29 Nov 3 pm | Phase 1: code C1–C7, merged to main |
+| 29 Nov 3–8 pm | Phase 2: deck PDF |
+| 29 Nov 8–11 pm | Phase 3: video |
+| 30 Nov 9 am–12 pm | Phase 4: live link (optional) |
+| 30 Nov 12–6 pm | Phase 5: go public, final checks, submit |
+| 30 Nov 11:59 pm | Official deadline |
