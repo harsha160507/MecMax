@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mecmax</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Mecmax</h1>
+    <span id="mode" class="pill">…</span>
+    <span id="lock" class="pill">…</span>
+  </header>
+
+  <main>
+    <section id="say" aria-live="polite">Loading…</section>
+    <div id="citation" class="citation" hidden></div>
+
+    <button id="talk" class="talk" aria-label="Hold or tap to talk">🎙️ Tap to talk</button>
+    <p id="heard" class="heard"></p>
+
+    <form id="typed">
+      <input id="text" placeholder="No mic? Type here (e.g. 56.2 volt)" autocomplete="off">
+      <button>Send</button>
+    </form>
+
+    <div class="row">
+      <button id="demo" class="secondary">▶ Run scripted demo</button>
+      <button id="reset" class="secondary">New job</button>
+    </div>
+
+    <section id="note" class="note" hidden>
+      <h2>Customer voice note</h2>
+      <p id="noteText"></p>
+      <div class="row">
+        <button id="play" class="secondary">🔊 Play</button>
+        <a id="wa" class="secondary btn" target="_blank" rel="noopener">Share on WhatsApp</a>
+      </div>
+    </section>
+
+    <details>
+      <summary>Safety &amp; diagnostic log</summary>
+      <ol id="log"></ol>
+    </details>
+    <p class="disclaimer">Prototype. Demo corpus is a fictional scooter (DS-1); values are not real OEM specs.
+      Spoken safety confirmations are a logged checklist, not verification.</p>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

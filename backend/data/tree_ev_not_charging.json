@@ -1,0 +1,53 @@
+{
+  "id": "ev_not_charging",
+  "title": "EV scooter not charging",
+  "intake_keywords": ["charge", "charging", "charger", "chaarj", "battery charge", "charge nahi"],
+  "high_voltage": true,
+  "safety_checklist": [
+    {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?"},
+    {"id": "mcb_off", "say": "Main battery MCB ya disconnect nikal diya hai?"},
+    {"id": "gloves", "say": "Insulated gloves pehne hain?"},
+    {"id": "discharge_wait", "say": "Disconnect ke baad paanch minute wait kiya hai?"}
+  ],
+  "steps": [
+    {
+      "id": "s1_charger",
+      "spec": "charger_output_v",
+      "say": "Sabse pehle sasta check. Charger ko scooter se alag karke mains mein lagao. Multimeter DC volt par rakho aur charger plug ke plus aur minus pin par voltage batao.",
+      "on_fail": {"diagnosis": "charger_faulty"},
+      "on_pass": "s2_fuse"
+    },
+    {
+      "id": "s2_fuse",
+      "spec": "port_fuse_ohm",
+      "say": "Charger theek hai. Ab charging port ka inline fuse nikalo aur multimeter ohm par rakh ke fuse ka resistance batao.",
+      "on_fail": {"diagnosis": "port_fuse_blown"},
+      "on_pass": "s3_thermistor"
+    },
+    {
+      "id": "s3_thermistor",
+      "spec": "port_thermistor_kohm",
+      "say": "Fuse theek hai. Ab charging port connector par T1 aur T2 pin ke beech thermistor ka resistance kilo-ohm mein batao.",
+      "on_fail": {"diagnosis": "port_thermistor_harness"},
+      "on_pass": {"diagnosis": "escalate_bms"}
+    }
+  ],
+  "diagnoses": {
+    "charger_faulty": {
+      "mechanic": "Charger ka output spec se bahar hai. Charger kharab hai. Scooter ka battery ya controller kholne ki zaroorat nahi.",
+      "customer": "Namaste. Aapke scooter ki battery aur motor bilkul theek hain. Sirf charger kharab hai, isliye charging nahi ho rahi thi. Naya charger lagane se problem theek ho jayegi."
+    },
+    "port_fuse_blown": {
+      "mechanic": "Charging port ka fuse blown hai. Fuse badlo, aur phir check karo ki port mein short ya jalne ka nishaan toh nahi.",
+      "customer": "Namaste. Aapke scooter ki battery aur controller safe hain. Charging point ka ek chhota fuse jal gaya tha. Fuse badalne se charging wapas chalu ho jayegi."
+    },
+    "port_thermistor_harness": {
+      "mechanic": "Charging port ka thermistor ya uski wiring kharab hai. BMS ko charging block karne ka galat signal mil raha hai. Port harness badlo. BMS ya controller mat badlo.",
+      "customer": "Namaste. Aapke scooter ki main battery aur controller bilkul safe hain. Charging point ki ek temperature sensor wiring kharab ho gayi thi, isliye scooter charge lena band kar raha tha. Sirf woh wiring badalni padegi."
+    },
+    "escalate_bms": {
+      "mechanic": "Charger, fuse aur thermistor teeno spec mein hain. Aage BMS diagnosis ke liye verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. Authorised service ya OEM tool ki zaroorat hai.",
+      "customer": "Namaste. Humne aapke scooter ke charger aur charging point ki jaanch ki, woh theek hain. Aage ki jaanch ke liye company service center ke special tool ki zaroorat hai."
+    }
+  }
+}

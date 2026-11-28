@@ -1,0 +1,38 @@
+{
+  "_note": "DEMO CORPUS. 'Mecmax Demo Scooter DS-1' is a FICTIONAL vehicle. All values below were written for this prototype and are NOT real OEM specifications. Replace with properly licensed, cited manual data before any real use.",
+  "document": "Mecmax Demo Service Manual: DS-1 Electric Scooter (fictional, v0.1)",
+  "specs": [
+    {
+      "id": "charger_output_v",
+      "name": "Charger output voltage (no load, at charger plug)",
+      "keywords": ["charger", "output", "voltage", "volt", "plug", "charger output"],
+      "min": 54.0, "max": 58.8, "unit": "V",
+      "text": "Charger output at the plug, no load: 54.0 to 58.8 V DC.",
+      "citation": "DS-1 Manual §3.1, Charger output check"
+    },
+    {
+      "id": "port_fuse_ohm",
+      "name": "Charging-port inline fuse resistance",
+      "keywords": ["fuse", "port fuse", "charging fuse", "continuity"],
+      "min": 0.0, "max": 1.0, "unit": "ohm",
+      "text": "Charging-port inline fuse (10 A): below 1.0 ohm. Open circuit means the fuse is blown.",
+      "citation": "DS-1 Manual §3.2, Charging-port fuse"
+    },
+    {
+      "id": "port_thermistor_kohm",
+      "name": "Charging-port thermistor resistance at about 25 °C",
+      "keywords": ["thermistor", "ntc", "temperature sensor", "port sensor"],
+      "min": 9.0, "max": 11.0, "unit": "kohm",
+      "text": "Charging-port NTC thermistor at about 25 °C: 9.0 to 11.0 kilo-ohm, measured across pins T1 and T2.",
+      "citation": "DS-1 Manual §3.3, Port thermistor"
+    },
+    {
+      "id": "aux_12v",
+      "name": "Auxiliary 12 V supply",
+      "keywords": ["12v", "12 volt", "aux", "auxiliary", "dc-dc"],
+      "min": 12.0, "max": 14.4, "unit": "V",
+      "text": "Auxiliary 12 V rail, key on: 12.0 to 14.4 V.",
+      "citation": "DS-1 Manual §2.4, Auxiliary supply"
+    }
+  ]
+}
