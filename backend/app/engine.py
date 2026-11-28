@@ -39,7 +39,9 @@ UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", 
                            "nahi pata", "maloom nahi", "pata nhi"]
 # Words that make "<n> volt" at intake describe the vehicle rather than a meter reading.
 CLASS_CONTEXT_WORDS = ["scooter", "battery", "gaadi", "gadi", "vehicle", "wala", "wali", "model", "system", "pack",
-                       "bike"]
+                       "bike", "स्कूटर", "गाड़ी", "बैटरी"]
+# "mera scooter 60 volt hai": a vehicle noun just before "<n> volt ka/ki/ke/hai" also makes it the class.
+VEHICLE_NOUNS = {"scooter", "gaadi", "gadi", "bike", "vehicle", "स्कूटर", "गाड़ी"}
 NEGATION_WORDS = {"nahi", "nahin", "nhi", "nai", "not", "no", "नहीं"}
 
 
@@ -257,6 +259,14 @@ class Corpus:
             p = phrase.split()
             return i + len(p) if toks[i:i + len(p)] == p else None
 
+        def about_vehicle(start: int, end: int) -> bool:
+            """At intake '<n> volt' is a class only when it describes the vehicle ('48 volt scooter',
+            'scooter 60 volt hai'), not a meter reading ('charger 60 volt de raha')."""
+            if bare_number or any(w in CLASS_CONTEXT_WORDS for w in toks[end:end + 3]):
+                return True
+            return (end < len(toks) and toks[end] in ("ka", "ki", "ke", "hai")
+                    and any(w in VEHICLE_NOUNS for w in toks[max(0, start - 3):start]))
+
         for i in range(len(toks)):
             for w in UNSUPPORTED_CLASS_WORDS:
                 if (end := phrase_at(i, w)) is not None:
@@ -265,8 +275,9 @@ class Corpus:
             for c in self.vehicle_classes.values():
                 for w in c["match"]:
                     if i not in used and (end := phrase_at(i, w)) is not None:
-                        out.append((c["id"], end))
                         used.update(range(i, end))
+                        if about_vehicle(i, end):
+                            out.append((c["id"], end))
         by_volts = {str(c["volts"]): c["id"] for c in self.vehicle_classes.values()}
         for i, tok in enumerate(toks):
             if i in used:
@@ -278,8 +289,7 @@ class Corpus:
             value = num_v.group(1) if num_v else tok
             volt_word = not num_v and i + 1 < len(toks) and toks[i + 1] in ("v", "volt", "volts")
             end = i + 2 if volt_word else i + 1
-            if bare_number or ((num_v or volt_word) and any(_has_word(w, CLASS_CONTEXT_WORDS)
-                                                            for w in toks[end:end + 3])):
+            if bare_number or ((num_v or volt_word) and about_vehicle(i, end)):
                 out.append((by_volts.get(value, "UNSUPPORTED"), end))
         return out
 
@@ -372,6 +382,7 @@ class Engine:
         cls = self.corpus.detect_class(t)
         if cls == "UNSUPPORTED":  # refused after the safety checklist, never before it
             s.class_hint, s.class_hint_text = cls, t
+            s.vehicle_class = None  # the latest statement wins: no earlier class carries into this job
         elif cls:
             self._set_class(s, cls, source="intake")
         if not _has_word(t, self.tree["intake_keywords"]):
