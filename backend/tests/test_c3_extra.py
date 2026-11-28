@@ -14,7 +14,7 @@ from app.main import app
 SAFETY = ["haan, key off hai", "haan MCB nikal diya", "haan gloves pehne hain", "haan 5 minute ho gaya"]
 FULL = ["48 volt scooter charge nahi ho raha", *SAFETY, "haan", "56.2 volt", "haan", "0.2 ohm", "haan",
         "open hai", "haan"]
-LOG_KEYS = {"session_id", "vehicle_class", "diagnosis", "trace", "log", "disclaimer"}
+LOG_KEYS = {"session_id", "vehicle_class", "diagnosis", "trace", "log", "previous_jobs", "disclaimer"}
 STATES = {"INTAKE", "SAFETY", "ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING", "DIAGNOSED"}
 AWAITING = {"free", "yes_no", "class", "reading"}
 
@@ -195,8 +195,6 @@ def test_reading_mentioning_restart_does_not_reset_job():
     assert replies[-1]["state"] == "CONFIRM_READING"
 
 
-@pytest.mark.xfail(strict=True, reason="BUG/RISK: a voice reset replaces the Session, so /log loses the earlier "
-                                       "job's timestamped SOP confirmations (no reset event, no session_start)")
 def test_reset_keeps_audit_trail():
     sid, _ = api_run(["48 volt scooter charge nahi ho raha", *SAFETY, "naya job"])
     kinds = [e["kind"] for e in get_log(sid)["log"]]
@@ -274,3 +272,24 @@ def test_reset_word_inside_a_sentence_keeps_the_job(line):
         e.turn(sid, x)
     r = e.turn(sid, line)
     assert r["state"] != "INTAKE" and e.sessions[sid].vehicle_class == "48V"
+
+
+def test_reset_keeps_previous_job_result_and_logs_reset():
+    full = ["48 volt scooter charge nahi ho raha", *SAFETY, "haan", "56.2 volt", "haan", "0.2 ohm", "haan",
+            "open hai", "haan"]
+    sid, _ = api_run([*full, "naya job"])
+    body = get_log(sid)
+    assert body["diagnosis"] is None and body["vehicle_class"] is None and body["trace"] == []
+    assert len(body["previous_jobs"]) == 1
+    prev = body["previous_jobs"][0]
+    assert prev["diagnosis"] == "port_thermistor_harness" and prev["vehicle_class"] == "48V" and len(prev["trace"]) == 3
+    assert any(x["kind"] == "job_reset" for x in body["log"])
+    json.dumps(body, allow_nan=False)
+
+
+def test_previous_jobs_capped_at_five():
+    e = Engine()
+    sid = e.new_session().id
+    for _ in range(8):
+        e.turn(sid, "naya job")
+    assert len(e.sessions[sid].previous_jobs) == 5

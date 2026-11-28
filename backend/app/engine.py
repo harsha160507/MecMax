@@ -30,6 +30,7 @@ QUESTION_WORDS = ["kitna", "kitni", "spec", "torque", "tolerance", "value kya", 
 NOTE_WORDS = ["customer note", "note bana", "voice note", "customer", "grahak", "message bana"]
 RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
+MAX_PREVIOUS_JOBS = 5
 ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
 REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
            "Iske liye OEM manual ya authorised service se confirm karo.")
@@ -359,6 +360,7 @@ class Session:
     diagnosis: str | None = None
     trace: list[dict] = field(default_factory=list)
     log: list[dict] = field(default_factory=list)
+    previous_jobs: list[dict] = field(default_factory=list)  # jobs ended by a voice reset (newest last, max 5)
 
     def record(self, kind: str, **data):
         self.log.append({"t": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": kind, **data})
@@ -393,8 +395,13 @@ class Engine:
             return self._reply(s, say, self._awaiting(s))
 
         if is_reset_command(t):
-            self.sessions[session_id] = Session(id=session_id)
-            return self._reply(self.sessions[session_id], "Theek hai, naya job shuru. Problem batao.", "free")
+            # The audit trail survives a reset: the log keeps running, and the old job's result is kept.
+            ended = {"vehicle_class": s.vehicle_class, "diagnosis": s.diagnosis, "trace": s.trace,
+                     "ended_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+            fresh = Session(id=session_id, log=s.log, previous_jobs=(s.previous_jobs + [ended])[-MAX_PREVIOUS_JOBS:])
+            fresh.record("job_reset", previous_diagnosis=s.diagnosis, previous_vehicle_class=s.vehicle_class)
+            self.sessions[session_id] = fresh
+            return self._reply(fresh, "Theek hai, naya job shuru. Problem batao.", "free")
 
         if s.state == "DIAGNOSED" and _has_word(t, NOTE_WORDS):
             return self._reply(s, "Customer ke liye note taiyaar hai.", "free",

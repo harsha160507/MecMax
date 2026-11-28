@@ -47,7 +47,8 @@ def session_log(session_id: str):
     if not s:
         raise HTTPException(404, "unknown session")
     return {"session_id": s.id, "vehicle_class": s.vehicle_class, "diagnosis": s.diagnosis,
-            "trace": s.trace, "log": s.log, "disclaimer": JOB_LOG_DISCLAIMER}
+            "trace": s.trace, "log": s.log, "previous_jobs": s.previous_jobs,
+            "disclaimer": JOB_LOG_DISCLAIMER}
 
 
 @app.get("/")
