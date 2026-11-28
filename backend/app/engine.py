@@ -31,6 +31,7 @@ NOTE_WORDS = ["customer note", "note bana", "voice note", "customer", "grahak", 
 RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
 MAX_PREVIOUS_JOBS = 5
+MAX_HEARD_CHARS = 500  # one spoken turn; longer text is cut before it is parsed or logged
 ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
 REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
            "Iske liye OEM manual ya authorised service se confirm karo.")
@@ -84,6 +85,12 @@ def is_echo(heard: str, last_said: str | None) -> bool:
     if any(re.search(r"\d", w) for w in extra):
         return False
     return not (_has_word(" ".join(extra), YES_WORDS) or _has_word(" ".join(extra), NO_WORDS))
+
+
+def clean_heard(text: str | None) -> str:
+    """Make heard text safe to store in the job log: valid UTF-8 (a lone surrogate becomes '?', so the log
+    always encodes) and at most MAX_HEARD_CHARS long."""
+    return (text or "").encode("utf-8", "replace").decode("utf-8")[:MAX_HEARD_CHARS]
 
 
 def _contains_run(haystack: list[str], needle: list[str]) -> bool:
@@ -402,7 +409,8 @@ class Engine:
 
     def turn(self, session_id: str, text: str) -> dict:
         s = self.sessions[session_id]
-        t = (text or "").strip().lower()
+        text = clean_heard(text)
+        t = text.strip().lower()
         last_said = next((e["text"] for e in reversed(s.log) if e["kind"] == "said"), None)
         s.record("heard", text=text)
 

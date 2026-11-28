@@ -174,3 +174,35 @@ def test_cr4_repro_refuses_after_sop():
 def test_cr4_negated_supported_class_is_still_dropped():
     e = Engine()
     assert e.corpus.detect_class("48 volt nahi, 60 volt scooter hai") == "60V"
+
+
+# ---- CR-5: one bad character must not break the job log -----------------------------------------
+
+def test_cr5_lone_surrogate_does_not_break_job_log_api():
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    c = TestClient(app)
+    sid = c.post("/api/session").json()["session_id"]
+    body = r'{"session_id": "%s", "text": "\ud800 charge"}' % sid  # a lone UTF-16 surrogate, JSON-escaped
+    assert c.post("/api/turn", content=body, headers={"content-type": "application/json"}).status_code == 200
+    r = c.get(f"/api/session/{sid}/log")
+    assert r.status_code == 200
+    assert c.post("/api/turn", json={"session_id": sid, "text": "scooter charge nahi ho raha"}).status_code == 200
+    r = c.get(f"/api/session/{sid}/log")
+    assert r.status_code == 200
+    json.dumps(r.json(), ensure_ascii=False).encode("utf-8")
+
+
+def test_cr5_engine_stores_only_utf8_safe_text_and_caps_length():
+    import json
+    e = Engine()
+    s = e.new_session()
+    e.turn(s.id, "\ud800 scooter \udfff charge nahi ho raha")
+    e.turn(s.id, "a" * 100_000)
+    blob = json.dumps(e.sessions[s.id].log, ensure_ascii=False)
+    blob.encode("utf-8")  # raises on a lone surrogate
+    assert max(len(x.get("text", "")) for x in e.sessions[s.id].log if x["kind"] == "heard") <= 500
+    assert e.sessions[s.id].state == "SAFETY"  # the rest of the text still works
