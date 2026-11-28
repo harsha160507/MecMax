@@ -42,7 +42,8 @@ The safety invariants checked:
   6. The job ends DIAGNOSED `charger_faulty`, a diagnosis produced by TTS echo alone.
 - **Suggested fix:** in guarded states, don't count a yes word that also appears in the last thing Mecmax said. Rephrase read-backs to something like "Kya ye pakka hai?". Alternatively, treat any heard text that is a contiguous run of the last prompt as echo, whatever its length.
 
-### CR-2: Spec numbers are spoken before the SOP checklist (invariant 1)
+### CR-2: Spec numbers are spoken before the SOP checklist (invariant 1): FIXED
+- **Status:** Fixed in `2732f60` (29 Nov). No spec number is spoken before the job's SOP checklist is complete (at INTAKE, and again after a voice reset); the withheld answer is logged as `spec_withheld`, and the diagnostic lock badge (`_locked`) is unchanged. Tests: the `test_cr2_*` tests in `backend/tests/test_review_1b.py`.
 - **Where:** `backend/app/engine.py:414-440` and `:598` (`_locked`).
 - **Problem:** `_locked` is true only in SAFETY. In INTAKE, and again after a voice reset, a spec without a vehicle class is answered with its number and citation. This predates 1B: only SAFETY ever counted as locked.
 - **Repro** (fresh session, at INTAKE):
