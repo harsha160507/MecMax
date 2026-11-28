@@ -22,8 +22,18 @@ function speak(text) {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "hi-IN";
     u.rate = 1.0;
-    u.onend = u.onerror = resolve;
-    setTimeout(resolve, 1500 + text.length * 80); // some browsers never fire onend
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    u.onend = u.onerror = finish;
+    // Some browsers never fire onend. After a rough estimate, resolve only once nothing is speaking
+    // (checked every 250 ms, hard cap 30 s), so the auto re-listen mic never hears Mecmax.
+    const t0 = Date.now();
+    const poll = () => {
+      if (done) return;
+      if (!speechSynthesis.speaking || Date.now() - t0 > 30000) return finish();
+      setTimeout(poll, 250);
+    };
+    setTimeout(poll, 1500 + text.length * 80);
     speechSynthesis.speak(u);
   });
 }
@@ -119,8 +129,12 @@ function setTalk(on) {
   $("talk").textContent = on ? "Sun raha hoon… (tap to stop)" : "🎙️ Tap to talk";
 }
 
+const MIC_DELAY_MS = 300; // pause after Mecmax stops speaking before the mic opens
+
 function listen() {
   if (!rec || !listening || busy) return;
+  // Never open the mic while TTS is speaking; try again shortly (speak() is capped, so this ends).
+  if ("speechSynthesis" in window && speechSynthesis.speaking) { setTimeout(listen, MIC_DELAY_MS); return; }
   gotResult = false;
   try { rec.start(); } catch (err) {
     if (err.name !== "InvalidStateError") stopListening("Mic error: " + err.name + ". Tap to talk, or use the text box.");
@@ -153,7 +167,7 @@ if (SR) {
     }
     if (!listening) return;
     if (r && r.state === "DIAGNOSED" && r.awaiting === "free") return stopListening("Job done. Mic band. Tap to talk again.");
-    listen();
+    setTimeout(listen, MIC_DELAY_MS);
   };
   rec.onerror = (e) => {
     if (e.error === "no-speech") return; // counted in onend as a silent turn
