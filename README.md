@@ -1,6 +1,6 @@
 # Mecmax
 
-A tap-to-talk Hinglish voice co-pilot (one tap per reading) for independent Indian mechanics. The prototype covers one flow: **an EV scooter that won't charge.**
+A Hinglish voice co-pilot (tap once to start; it listens again after each spoken step, tap to stop) for independent Indian mechanics. The prototype covers one flow: **an EV scooter that won't charge.**
 
 - **Safety lock:** high-voltage steps stay locked until the mechanic says yes to each item on a safety checklist. Every confirmation is logged with a timestamp.
 - **No guessing:** every number Mecmax says comes from a cited manual entry. If a spec isn't in the manual, it refuses to answer.
