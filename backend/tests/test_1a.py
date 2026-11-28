@@ -244,9 +244,10 @@ def test_hazaar_on_kohm_step():
     assert parse_reading("hazaar ohm", "ohm") is None  # scale word alone is not a number
 
 
-@pytest.mark.xfail(strict=True, reason="kohm step: '99 ohm' -> 99 kohm but '100 ohm' -> 0.1 kohm (1000x jump)")
-@pytest.mark.parametrize("text,expected", [("99 ohm", 0.099), ("0.3 ohm", 0.0003)])
-def test_bug_explicit_ohm_on_kohm_step(text, expected):
+@pytest.mark.parametrize("text,expected", [("99 ohm", 0.099), ("0.3 ohm", 0.0003), ("100 ohm", 0.1),
+                                           ("10200 ohm", 10.2), ("10.2 k", 10.2), ("10.2 kilo ohm", 10.2),
+                                           ("10.2", 10.2)])
+def test_explicit_ohm_on_kohm_step(text, expected):
     assert parse_reading(text, "kohm") == pytest.approx(expected)
 
 
