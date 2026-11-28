@@ -92,11 +92,14 @@ async function start() {
 }
 
 async function send(text) {
-  if (!text.trim() || busy || !sessionId) return;
+  if (!text.trim() || !sessionId) return false;
+  if (busy) { $("heard").textContent = "Ek second, pichla jawab abhi chal raha hai…"; return false; }
   busy = true;
+  const mySession = sessionId, myStart = startSeq;
   $("heard").textContent = "🗣️ " + text;
   try {
-    const r = await api("/api/turn", { session_id: sessionId, text, seq });
+    const r = await api("/api/turn", { session_id: mySession, text, seq });
+    if (mySession !== sessionId || myStart !== startSeq) return false; // a new job started meanwhile
     render(r);
     await speak(r.say);
     return r;
@@ -145,7 +148,12 @@ $("talk").onclick = () => {
   $("talk").textContent = "Sun raha hoon…";
   rec.start();
 };
-$("typed").onsubmit = (e) => { e.preventDefault(); send($("text").value); $("text").value = ""; };
+$("typed").onsubmit = async (e) => {
+  e.preventDefault();
+  if (busy) speechSynthesis.cancel(); // typed text shouldn't wait for the voice to finish
+  await new Promise((r) => setTimeout(r, 50));
+  if ((await send($("text").value)) !== false) $("text").value = "";
+};
 $("reset").onclick = start;
 $("play").onclick = () => speak($("noteText").textContent);
 $("audio").onclick = async () => {
@@ -165,7 +173,12 @@ $("audio").onclick = async () => {
 };
 $("demo").onclick = async () => {
   await start();
-  for (const line of DEMO_SCRIPT) { await send(line); await new Promise((r) => setTimeout(r, 400)); }
+  const run = startSeq; // "New job" or another demo click stops this loop
+  for (const line of DEMO_SCRIPT) {
+    if (run !== startSeq) return;
+    await send(line);
+    await new Promise((r) => setTimeout(r, 400));
+  }
 };
 
 loadMode();
