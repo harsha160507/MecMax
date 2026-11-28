@@ -55,15 +55,19 @@ def _tokens(text: str) -> list[str]:
 def is_echo(heard: str, last_said: str | None) -> bool:
     """True when the mic most likely picked up Mecmax's own TTS instead of the mechanic.
 
-    At least 3 heard tokens, and a contiguous run of at least 70% of them appears in the last spoken prompt.
+    Short text (1-2 tokens) is an echo when all of it is a contiguous run of the last prompt: prompt tails
+    hold yes words ("Sahi hai?", "nikal diya hai?", "wait kiya hai?"), and a late earpiece picks up the tail.
+    Longer text: a contiguous run of at least 70% of it (and at least 3 tokens) appears in the last prompt.
     Not an echo if the heard text adds a yes/no word or a number the prompt did not contain
     ("haan gloves pehne hain" answers "gloves pehne hain?"; "72 volt scooter..." adds new information).
     """
     if not last_said:
         return False
     heard_toks, said_toks = _tokens(heard), _tokens(last_said)
-    if len(heard_toks) < 3:
+    if not heard_toks:
         return False
+    if len(heard_toks) < 3:
+        return _contains_run(said_toks, heard_toks)
     best = 0
     for i in range(len(heard_toks)):
         for j in range(len(said_toks)):
@@ -78,6 +82,10 @@ def is_echo(heard: str, last_said: str | None) -> bool:
     if any(re.search(r"\d", w) for w in extra):
         return False
     return not (_has_word(" ".join(extra), YES_WORDS) or _has_word(" ".join(extra), NO_WORDS))
+
+
+def _contains_run(haystack: list[str], needle: list[str]) -> bool:
+    return any(haystack[i:i + len(needle)] == needle for i in range(len(haystack) - len(needle) + 1))
 
 
 def is_reset_command(text: str) -> bool:
