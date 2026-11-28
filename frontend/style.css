@@ -20,5 +20,8 @@ button, .btn { padding:12px 14px; border-radius:10px; border:0; background:#2a31
 .note { background:var(--card); border-radius:14px; padding:16px; border:1px solid var(--ok); }
 .note h2 { font-size:16px; margin:0 0 6px; color:var(--ok); }
 .note .caption { color:var(--muted); font-size:13px; margin:0 0 6px; }
+.sample { margin:12px 0 0; }
+.sample figcaption { color:var(--muted); font-size:13px; margin-bottom:4px; }
+.sample audio { width:100%; }
 details { color:var(--muted); font-size:14px; }
 .disclaimer { color:var(--muted); font-size:12px; }
