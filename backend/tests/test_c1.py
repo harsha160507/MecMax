@@ -410,17 +410,32 @@ def test_later_unsupported_class_clears_old_class():
     assert e.sessions[sid].vehicle_class is None and r["state"] == "ASK_CLASS" and r["refused"]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a spelled-out other/unsupported class in a spec question "
-                   "('bahattar volt' = 72) gets the session's 48 V number instead of a refusal")
 @pytest.mark.parametrize("q", ["bahattar volt scooter ka charger output kitna hai",
-                               "e-rickshaw charger output kitna?"])
-def test_bug_unsupported_class_spec_question_answered(q):
-    _, _, r = start(INTAKE_48, *SAFETY, CONFIRM, q)
-    assert r["refused"] and TEXT_48 not in r["say"]
+                               "e-rickshaw charger output kitna?", "toto ka fuse kitna hona chahiye"])
+def test_unsupported_class_spec_question_refused(q):
+    e, sid, r = start(INTAKE_48, *SAFETY, CONFIRM, q)
+    assert r["refused"] and r["say"] == CLASS_REFUSAL and TEXT_48 not in r["say"] and r["citation"] is None
+    assert [x["at"] for x in e.sessions[sid].log if x["kind"] == "class_refused"] == ["question"]
+    assert r["state"] == "AWAIT_READING"  # the job carries on
 
 
-def test_risk_other_supported_class_spec_question_answered_with_session_class():
-    """RISK: 'saath volt scooter ka charger output' (no digits) in a 48 V job gets the 48 V range. It is
-    labelled '48 V scooter', so the 60 V number is never spoken, but the question is not acknowledged."""
+def test_dont_know_inside_a_question_is_not_a_class_refusal():
+    _, _, r = start(INTAKE_48, *SAFETY, CONFIRM, "pata nahi, charger output kitna hona chahiye?")
+    assert not r["refused"] and TEXT_48 in r["say"]
+
+
+def test_dont_know_at_intake_is_not_a_class_refusal():
+    _, _, r = start("pata nahi kyun scooter charge nahi ho raha", *SAFETY)
+    assert r["state"] == "ASK_CLASS" and not r["refused"] and CLASS_QUESTION in r["say"]
+
+
+def test_other_supported_class_spec_question_refused():
+    """'saath volt scooter ka charger output' (no digits) in a 48 V job names 60 V: neither class's number."""
     _, _, r = start(INTAKE_48, *SAFETY, CONFIRM, "saath volt scooter ka charger output kitna hai")
-    assert r["say"].startswith("48 V scooter") and TEXT_60 not in r["say"]
+    assert r["refused"] and r["say"].startswith("Is job mein 48 volt scooter hai")
+    assert TEXT_60 not in r["say"] and TEXT_48 not in r["say"]
+
+
+def test_same_class_named_in_spec_question_is_answered():
+    _, _, r = start(INTAKE_60, *SAFETY, CONFIRM, "saath volt scooter ka charger output kitna hai")
+    assert not r["refused"] and TEXT_60 in r["say"]

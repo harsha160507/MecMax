@@ -35,8 +35,9 @@ REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi 
 CLASS_QUESTION = "Scooter kitne volt ka hai: 48 volt ya 60 volt?"
 CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
-UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "auto", "toto", "pata nahi",
-                           "nahi pata", "maloom nahi", "pata nhi"]
+UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "auto", "toto"]
+# "Don't know" is only a class answer when Mecmax asked for the class ("pata nahi kyun charge nahi ho raha" is not).
+DONT_KNOW_WORDS = ["pata nahi", "nahi pata", "maloom nahi", "pata nhi"]
 # Words that make "<n> volt" at intake describe the vehicle rather than a meter reading.
 CLASS_CONTEXT_WORDS = ["scooter", "battery", "gaadi", "gadi", "vehicle", "wala", "wali", "model", "system", "pack",
                        "bike", "स्कूटर", "गाड़ी", "बैटरी"]
@@ -268,7 +269,7 @@ class Corpus:
                     and any(w in VEHICLE_NOUNS for w in toks[max(0, start - 3):start]))
 
         for i in range(len(toks)):
-            for w in UNSUPPORTED_CLASS_WORDS:
+            for w in UNSUPPORTED_CLASS_WORDS + (DONT_KNOW_WORDS if bare_number else []):
                 if (end := phrase_at(i, w)) is not None:
                     out.append(("UNSUPPORTED", end))
                     used.update(range(i, end))
@@ -357,6 +358,10 @@ class Engine:
         if s.state not in ("CONFIRM_READING",) and _has_word(t, QUESTION_WORDS) and not looks_like_reading:
             if self._locked(s):
                 return self._locked_reply(s)
+            asked_class = self.corpus.detect_class(t)  # "bahattar volt scooter ka charger kitna" names 72 V
+            if asked_class == "UNSUPPORTED":
+                s.record("class_refused", heard=text, at="question")
+                return self._reply(s, CLASS_REFUSAL, self._awaiting(s), refused=True)
             spec = self.corpus.lookup(t)
             if spec is None:
                 s.record("refusal", query=text)
@@ -368,6 +373,10 @@ class Engine:
                 if s.vehicle_class is None or not s.class_confirmed:
                     return self._reply(s, "Ye value vehicle class par depend karti hai. " + CLASS_QUESTION,
                                        self._awaiting(s))
+                if asked_class and asked_class != s.vehicle_class:  # never the session's number for another class
+                    s.record("refusal", query=text, reason="other_vehicle_class")
+                    return self._reply(s, f"Is job mein {self._class_say(s)} hai. Dusri class ka spec main is job "
+                                          f"mein nahi bataunga.", self._awaiting(s), refused=True)
                 spec = self.corpus.for_class(spec["group"], s.vehicle_class)
                 if spec is None:
                     s.record("refusal", query=text)
