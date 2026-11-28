@@ -294,17 +294,27 @@ class Corpus:
         """
         toks = normalize_number_speech((text or "").lower()).split()
         cands = self._class_candidates(toks, bare_number)
-        # "48 volt nahi, 60 volt hai": a candidate directly followed by a negation is dropped.
-        live = {c for c, end in cands if not (end < len(toks) and toks[end] in NEGATION_WORDS)}
+        # "48 volt nahi, 60 volt hai": a supported candidate directly followed by a negation is dropped.
+        # Hindi also negates the verb after the noun ("e-rickshaw nahi chal raha"), so the unsupported marker
+        # is dropped only for a correction, where a supported class comes right after the negation
+        # ("e-rickshaw nahi, 48 volt scooter"). Otherwise refusing is the safe side.
+        supported_starts = {start for c, start, _ in cands if c != "UNSUPPORTED"}
+
+        def negated(c: str, end: int) -> bool:
+            if not (end < len(toks) and toks[end] in NEGATION_WORDS):
+                return False
+            return c != "UNSUPPORTED" or end + 1 in supported_starts
+
+        live = {c for c, _, end in cands if not negated(c, end)}
         if "UNSUPPORTED" in live:  # an unsupported vehicle anywhere wins: refusing is the safe side
             return "UNSUPPORTED"
         if len(live) == 1:
             return live.pop()
         return None  # nothing named, or ambiguous ("48 ya 60"): ask again rather than guess
 
-    def _class_candidates(self, toks: list[str], bare_number: bool) -> list[tuple[str, int]]:
-        """Every class named in the tokens, as (class id or "UNSUPPORTED", index just after it)."""
-        out: list[tuple[str, int]] = []
+    def _class_candidates(self, toks: list[str], bare_number: bool) -> list[tuple[str, int, int]]:
+        """Every class named in the tokens, as (class id or "UNSUPPORTED", start index, index just after it)."""
+        out: list[tuple[str, int, int]] = []
         used: set[int] = set()
 
         def phrase_at(i: int, phrase: str) -> int | None:
@@ -322,14 +332,14 @@ class Corpus:
         for i in range(len(toks)):
             for w in UNSUPPORTED_CLASS_WORDS + (DONT_KNOW_WORDS if bare_number else []):
                 if (end := phrase_at(i, w)) is not None:
-                    out.append(("UNSUPPORTED", end))
+                    out.append(("UNSUPPORTED", i, end))
                     used.update(range(i, end))
             for c in self.vehicle_classes.values():
                 for w in c["match"]:
                     if i not in used and (end := phrase_at(i, w)) is not None:
                         used.update(range(i, end))
                         if about_vehicle(i, end):
-                            out.append((c["id"], end))
+                            out.append((c["id"], i, end))
         by_volts = {str(c["volts"]): c["id"] for c in self.vehicle_classes.values()}
         for i, tok in enumerate(toks):
             if i in used:
@@ -342,7 +352,7 @@ class Corpus:
             volt_word = not num_v and i + 1 < len(toks) and toks[i + 1] in ("v", "volt", "volts")
             end = i + 2 if volt_word else i + 1
             if bare_number or ((num_v or volt_word) and about_vehicle(i, end)):
-                out.append((by_volts.get(value, "UNSUPPORTED"), end))
+                out.append((by_volts.get(value, "UNSUPPORTED"), i, end))
         return out
 
     def lookup(self, text: str) -> dict | None:
