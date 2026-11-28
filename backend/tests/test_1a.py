@@ -251,9 +251,10 @@ def test_explicit_ohm_on_kohm_step(text, expected):
     assert parse_reading(text, "kohm") == pytest.approx(expected)
 
 
-@pytest.mark.xfail(strict=True, reason="'open' anywhere wins over an explicit number")
-def test_bug_open_word_overrides_number():
+def test_number_wins_over_open_word():
     assert parse_reading("connector open karke 10.2 k aaya", "kohm") == 10.2
+    assert math.isinf(parse_reading("OL aa raha hai", "kohm"))
+    assert math.isinf(parse_reading("open hai, do baar dekha", "ohm"))  # number words don't override OL
 
 
 @pytest.mark.xfail(strict=True, reason="filler 'ek minute ruko' becomes a 1 volt reading")
