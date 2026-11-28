@@ -12,6 +12,8 @@ app = FastAPI(title="Mecmax")
 engine = Engine()
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+JOB_LOG_DISCLAIMER = ("Prototype. Fictional DS-1 sample data. SOP checklist answers are the mechanic's "
+                      "spoken self-declaration, not verification.")
 
 
 class Turn(BaseModel):
@@ -44,7 +46,8 @@ def session_log(session_id: str):
     s = engine.sessions.get(session_id)
     if not s:
         raise HTTPException(404, "unknown session")
-    return {"log": s.log, "trace": s.trace, "diagnosis": s.diagnosis, "vehicle_class": s.vehicle_class}
+    return {"session_id": s.id, "vehicle_class": s.vehicle_class, "diagnosis": s.diagnosis,
+            "trace": s.trace, "log": s.log, "disclaimer": JOB_LOG_DISCLAIMER}
 
 
 @app.get("/")
