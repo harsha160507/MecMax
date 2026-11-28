@@ -117,7 +117,38 @@ def test_cr2_spec_questions_after_voice_reset_give_no_number():
         assert r["state"] == "INTAKE"
 
 
-def test_cr2_specs_still_answered_after_the_checklist():
+# ---- CR-3: no spec number for an unsupported or unconfirmed vehicle class ------------------------
+
+ERICK_REFUSED = ["e-rickshaw charge nahi ho raha", "haan", "haan", "haan", "haan"]
+
+
+def test_cr3_repro_a_erickshaw_at_intake_gets_no_fuse_number():
     e = Engine()
-    sid, r = run(e, ["scooter charge nahi ho raha", *SAFETY, "fuse kitna hona chahiye"])
-    assert r["state"] == "ASK_CLASS" and "1.0 ohm" in r["say"] and r["citation"]
+    sid, r = run(e, ["mera e-rickshaw hai", "fuse kitna hona chahiye"])
+    _no_number(r)
+
+
+def test_cr3_repro_b_after_class_refusal_no_number():
+    e = Engine()
+    sid, r = run(e, ERICK_REFUSED)
+    assert r["state"] == "ASK_CLASS" and r["refused"]
+    for q in SPEC_QS:
+        r = e.turn(sid, q)
+        _no_number(r)
+        assert r["state"] == "ASK_CLASS"
+
+
+def test_cr3_no_number_in_ask_class_or_confirm_class():
+    e = Engine()
+    sid, r = run(e, ["scooter charge nahi ho raha", *SAFETY])
+    assert r["state"] == "ASK_CLASS"
+    _no_number(e.turn(sid, "fuse kitna hona chahiye"))
+    e.turn(sid, "48")
+    assert e.sessions[sid].state == "CONFIRM_CLASS"
+    _no_number(e.turn(sid, "fuse kitna hona chahiye"))
+
+
+def test_cr3_class_independent_spec_answered_once_class_confirmed():
+    e = Engine()
+    sid, r = run(e, ["scooter charge nahi ho raha", *SAFETY, "48", "haan", "fuse kitna hona chahiye"])
+    assert r["state"] == "AWAIT_READING" and "1.0 ohm" in r["say"] and r["citation"]
