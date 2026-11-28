@@ -41,24 +41,25 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `278 passed, 3 xfailed`.
+Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `295 passed, 3 xfailed`.
 
 | Sub-phase | Items | Status |
 |---|---|---|
 | 1A | C6 mode badge, C2 sanity-bound rejection, spoken-number normaliser, parse bugs 1–5 and 8 | **Built and committed** (`570523d`, `e0f1a90`…`b1f998e`) |
-| 1B | C1 vehicle class (48 V and 60 V scooters only), C3 SOP checklist and job log, auto re-listen after one tap (approved), and their fixes | **Built and committed** (`45e6571`…`db900a1`). **5 critical review findings open:** see `docs/REVIEW_1B.md` |
-| 1C | C5 customer note (sample `.mp3` needs a teammate's recording), 200-session cap, keyless TestClient test | **Next**, after the 1B criticals are fixed |
+| 1B | C1 vehicle class (48 V and 60 V scooters only), C3 SOP checklist and job log, auto re-listen after one tap (approved), and their fixes | **Built and committed** (`45e6571`…`db900a1`). **5 critical review findings fixed** (`71b6dea`…`66c8535`, tests in `backend/tests/test_review_1b.py`); 8 informational ones still open, see `docs/REVIEW_1B.md` |
+| 1C | C5 customer note (sample `.mp3` needs a teammate's recording), 200-session cap, keyless TestClient test | **Next** (the 1B criticals are fixed) |
 | 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | Not started |
 | 1E | Browser QA, design review, secrets check, fresh-clone Docker check | Not started |
 
+Fixed (29 Nov), one commit each, each with its repro as a test first (`backend/tests/test_review_1b.py`):
+- `71b6dea` CR-1: a 1–2 word heard text that is a run of the last prompt is echo in guarded states, so prompt tails ("Sahi hai?", "nikal diya hai?") no longer confirm anything.
+- `2732f60` CR-2: no spec number before the job's SOP checklist is complete (INTAKE, and after a voice reset); logged as `spec_withheld`.
+- `05c6aa0` CR-3: no spec number, class-independent ones included, before the vehicle class is confirmed. `test_c1.py::test_class_agnostic_spec_answered_in_ask_class` pinned the old behaviour and is now `test_class_agnostic_spec_withheld_in_ask_class`.
+- `c75a941` CR-4: "e-rickshaw nahi chal raha" stays unsupported; the marker is dropped only for a correction ("e-rickshaw nahi, 48 volt scooter").
+- `66c8535` CR-5: heard text is made valid UTF-8 and cut to 500 characters in `Engine.turn()`, so the job log always encodes.
+
 Still open:
-- **1B critical review findings CR-1 to CR-5** (`docs/REVIEW_1B.md`):
-  - CR-1: an echo tail can confirm things
-  - CR-2: specs are answered before the SOP checklist
-  - CR-3: class-independent numbers are spoken for an unsupported vehicle
-  - CR-4: a negation hides an unsupported vehicle
-  - CR-5: a lone surrogate breaks the job log
-- **The 8 informational findings** in the same file.
+- **The 8 informational findings** in `docs/REVIEW_1B.md` (the API-level `max_length` and the session cap are informational item 5 and planned for 1C).
 - **Bugs 6 and 7 from 1A** (README "Known limits"; strict xfail tests):
   - bug 6: filler number words become readings
   - bug 7: a spec question with digits is treated as a reading
