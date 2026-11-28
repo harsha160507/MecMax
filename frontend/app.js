@@ -51,9 +51,20 @@ async function api(path, body) {
 async function start() {
   const r = await api("/api/session");
   sessionId = r.session_id;
-  $("mode").textContent = r.speech_mode === "SARVAM" ? "Sarvam speech" : "Keyless mode";
   $("note").hidden = true;
   render(r);
+}
+
+// Mode badge (C6): read once from /api/health so it reflects the server's real key status.
+async function loadMode() {
+  try {
+    const res = await fetch("/api/health");
+    if (!res.ok) throw new Error(res.status);
+    const h = await res.json();
+    $("mode").textContent = h.mode_label || "mode unknown";
+  } catch {
+    $("mode").textContent = "mode unknown";
+  }
 }
 
 async function send(text) {
@@ -103,4 +114,5 @@ $("demo").onclick = async () => {
   for (const line of DEMO_SCRIPT) { await send(line); await new Promise((r) => setTimeout(r, 400)); }
 };
 
+loadMode();
 start();

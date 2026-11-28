@@ -10,3 +10,10 @@ import os
 
 def speech_mode() -> str:
     return "SARVAM" if os.getenv("SARVAM_API_KEY") else "KEYLESS"
+
+
+def mode_label() -> str:
+    """Honest status text for the UI badge. Sarvam TTS is not built yet (BUILD_PLAN C7)."""
+    if speech_mode() == "SARVAM":
+        return "Sarvam key set, TTS not built yet"
+    return "KEYLESS mode, Sarvam key not set"

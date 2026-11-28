@@ -4,7 +4,8 @@ Hard rules (see CLAUDE.md, "Safety rules"):
   * Every number spoken to the mechanic comes from the corpus and carries a citation.
   * A spec that is not in the corpus is refused, never guessed.
   * High-voltage trees stay locked until every safety checklist item is confirmed.
-  * Every heard reading is read back and confirmed before it is compared.
+  * Every heard reading is first checked against a sanity bound (impossible values are rejected and
+    re-measured), then read back and confirmed before it is compared.
 The LLM (if any is ever added) may only rephrase `say` text; it must never produce numbers.
 """
 from __future__ import annotations
@@ -13,6 +14,7 @@ import json
 import math
 import re
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -47,11 +49,114 @@ def is_yes(text: str) -> bool:
     return not is_no(text) and _has_word(text, YES_WORDS)
 
 
+def _load_number_words() -> tuple[dict[str, int], set[str], set[str]]:
+    raw = json.loads((DATA_DIR / "hindi_numbers.json").read_text(encoding="utf-8"))
+    nfc = lambda w: unicodedata.normalize("NFC", w.lower())  # noqa: E731
+    words = {nfc(w): int(v) for v, ws in raw["words"].items() for w in ws}
+    return words, {nfc(w) for w in raw["decimal_words"]}, {nfc(w) for w in raw["hundred_words"]}
+
+
+NUMBER_WORDS, DECIMAL_WORDS, HUNDRED_WORDS = _load_number_words()
+# Devanagari unit words Chrome's hi-IN recogniser may emit -> the Latin forms parse_reading knows.
+UNIT_WORDS = {"वोल्ट": "volt", "ओम": "ohm", "किलो": "kilo", "किलोओम": "kohm"}
+_DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_LITERAL_NUM = re.compile(r"^\d+(?:[.,]\d+)?$")
+_STRIP = ",;:!?।\"'()"
+
+
+def has_literal_digits(text: str) -> bool:
+    return bool(re.search(r"[0-9०-९]", text or ""))
+
+
+def normalize_number_speech(text: str) -> str:
+    """Rewrite spoken numbers as digits: '56 point 2' / 'chhappan dashamlav do' / '५६.२' -> '56.2'.
+
+    Number words ('do', 'ek', ...) are also ordinary words, so when the text already contains literal
+    digits, a number word is converted only next to a decimal word or in the digits after it.
+    Whatever comes out is still range-checked and read back before it is compared with a spec.
+    """
+    t = unicodedata.normalize("NFC", (text or "").lower()).translate(_DEV_DIGITS)
+    toks = [UNIT_WORDS.get(w, w) for w in (x.strip(_STRIP).rstrip(".") for x in t.split()) if w]
+    n = len(toks)
+    literal = any(re.search(r"\d", w) for w in toks)
+
+    def is_dec(i: int) -> bool:
+        return 0 <= i < n and toks[i] in DECIMAL_WORDS
+
+    def word(i: int) -> int | None:
+        return NUMBER_WORDS.get(toks[i]) if 0 <= i < n else None
+
+    def integer_at(i: int) -> tuple[str, int] | None:
+        if _LITERAL_NUM.match(toks[i]):
+            return toks[i], i + 1
+        if literal and not (is_dec(i + 1) or is_dec(i - 1) or (i + 1 < n and toks[i + 1] in HUNDRED_WORDS)):
+            return None
+        v = word(i)
+        if v is None:
+            return None
+        j = i + 1
+        if 1 <= v <= 9 and j < n and toks[j] in HUNDRED_WORDS:  # "do sau" -> 200
+            v, j = v * 100, j + 1
+        if v % 100 == 0 and v >= 100 and (w := word(j)) is not None and 0 < w < 100:  # "ek sau das" -> 110
+            v, j = v + w, j + 1
+        return str(v), j
+
+    def fraction_at(i: int) -> tuple[str, int] | None:
+        """Digits after a decimal word: 'do paanch' -> '25', '2' -> '2', 'pachees' -> '25'."""
+        if i >= n:
+            return None
+        if re.fullmatch(r"\d+", toks[i]):
+            acc, j = toks[i], i + 1
+        elif (v := word(i)) is not None:
+            acc, j = str(v), i + 1
+            if v > 9:
+                return acc, j
+        else:
+            return None
+        while j < n:
+            if re.fullmatch(r"\d", toks[j]):
+                acc += toks[j]
+            elif (v := word(j)) is not None and v <= 9:
+                acc += str(v)
+            else:
+                break
+            j += 1
+        return acc, j
+
+    out: list[str] = []
+    i = 0
+    while i < n:
+        if is_dec(i):  # "point do" with no whole part -> 0.2; a stray "point" is dropped
+            frac = fraction_at(i + 1)
+            if frac:
+                out.append("0." + frac[0])
+                i = frac[1]
+            else:
+                i += 1
+            continue
+        whole = integer_at(i)
+        if whole is None:
+            out.append(toks[i])
+            i += 1
+            continue
+        num, j = whole
+        if is_dec(j) and "." not in num and "," not in num:
+            frac = fraction_at(j + 1)
+            if frac:
+                num, j = num + "." + frac[0], frac[1]
+            else:
+                j += 1  # dangling decimal word: keep the whole part
+        out.append(num)
+        i = j
+    return " ".join(out)
+
+
 def parse_reading(text: str, unit: str) -> float | None:
     """Extract a measurement from transcribed speech, in the spec's unit."""
-    t = text.lower()
+    t = (text or "").lower()
     if _has_word(t, OPEN_WORDS):
         return math.inf
+    t = normalize_number_speech(t)
     m = re.search(r"(\d+(?:[.,]\d+)?)\s*(k|kilo|kohm|kiloohm|kilo-ohm|kΩ)?\s*(ohm|Ω|volt|v)?", t)
     if not m:
         return None
@@ -132,7 +237,10 @@ class Engine:
                                customer_note=self.customer_note(s))
 
         # Spec questions are answered only from the corpus, and never while HV is locked.
-        if s.state not in ("CONFIRM_READING",) and _has_word(t, QUESTION_WORDS) and parse_reading(t, "V") is None:
+        # A message is a reading (not a question) only if it has literal digits or an open-circuit word;
+        # spelled-out number words don't count, so "fuse kitna hai, bata do" stays a question.
+        looks_like_reading = has_literal_digits(t) or _has_word(t, OPEN_WORDS)
+        if s.state not in ("CONFIRM_READING",) and _has_word(t, QUESTION_WORDS) and not looks_like_reading:
             if self._locked(s):
                 return self._locked_reply(s)
             spec = self.corpus.lookup(t)
@@ -181,6 +289,11 @@ class Engine:
         value = parse_reading(t, spec["unit"])
         if value is None:
             return self._reply(s, "Reading samajh nahi aayi. Sirf number aur unit bolo. " + step["say"], "reading")
+        lo, hi, unit = spec["plausible_min"], spec["plausible_max"], spec["unit"]
+        if not math.isinf(value) and not (lo <= value <= hi):  # open circuit (OL) is always a valid result
+            s.record("reading_rejected", step=step["id"], heard=t, reading=fmt(value, unit),
+                     bound=f"{fmt(lo, unit)} to {fmt(hi, unit)}", note=spec["plausible_note"])
+            return self._reply(s, "Ye reading possible nahi lagti, dobara measure karo. " + step["say"], "reading")
         s.pending_value = value
         return self._reply(s, f"Aapne {fmt(value, spec['unit'])} bola. Sahi hai?", "yes_no")
 
