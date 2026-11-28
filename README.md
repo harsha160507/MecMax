@@ -36,7 +36,7 @@ Run a single server process (one uvicorn worker): sessions live in memory, cappe
 
 ## Important
 
-`backend/data/corpus_demo_ds1.json` describes a **fictional** scooter (DS-1). Its values are invented for the demo and **are not real OEM specs.** Mecmax is an assistant, not a safety certifier. Supported today: 48 V and 60 V e-scooters only; 72 V scooters, e-rickshaws and other vehicles are refused.
+`backend/data/corpus_demo_ds1.json` describes a **fictional** scooter (DS-1). Its values are invented for the demo and **are not real OEM specs.** Public BharatSkills/NIMI EV-mechanic course material was checked as a content source (licence not yet confirmed), so nothing is taken from or cited to it (`docs/LICENCE_CHECK_C4.md`). Mecmax is an assistant, not a safety certifier. Supported today: 48 V and 60 V e-scooters only; 72 V scooters, e-rickshaws and other vehicles are refused.
 
 ## Known limits
 
