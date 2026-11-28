@@ -79,6 +79,13 @@ def is_echo(heard: str, last_said: str | None) -> bool:
     return not (_has_word(" ".join(extra), YES_WORDS) or _has_word(" ".join(extra), NO_WORDS))
 
 
+def is_reset_command(text: str) -> bool:
+    """A new job only on a short command ("naya job", "reset karo"), never on a reading that mentions a reset
+    word ("charger restart karke 56.2 volt aaya")."""
+    t = (text or "").strip().lower()
+    return _has_word(t, RESET_WORDS) and not has_literal_digits(t) and len(_tokens(t)) <= 4
+
+
 def _has_word(text: str, words: list[str]) -> bool:
     for w in words:
         if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text):
@@ -385,7 +392,7 @@ class Engine:
             say = ECHO_REPLY + (last_said if not last_said.startswith(ECHO_REPLY) else last_said[len(ECHO_REPLY):])
             return self._reply(s, say, self._awaiting(s))
 
-        if _has_word(t, RESET_WORDS):
+        if is_reset_command(t):
             self.sessions[session_id] = Session(id=session_id)
             return self._reply(self.sessions[session_id], "Theek hai, naya job shuru. Problem batao.", "free")
 

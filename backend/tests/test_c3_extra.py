@@ -189,8 +189,6 @@ def test_safety_never_complete_without_all_four_items():
 
 
 # ---- backend bugs / defence gaps found ------------------------------------
-@pytest.mark.xfail(strict=True, reason="BUG: 'restart' anywhere in a reading resets the whole job and wipes the "
-                                       "SOP log (RESET_WORDS matched in every state)")
 def test_reading_mentioning_restart_does_not_reset_job():
     sid, replies = api_run(["48 volt scooter charge nahi ho raha", *SAFETY, "haan",
                             "charger restart karke 56.2 volt aaya"])
@@ -255,3 +253,24 @@ def test_readback_echo_does_not_confirm_reading():
     assert r["state"] == "CONFIRM_READING" and e.sessions[sid].trace == []
     r = e.turn(sid, "haan sahi hai")
     assert e.sessions[sid].trace and e.sessions[sid].trace[0]["pass"]
+
+
+@pytest.mark.parametrize("cmd", ["naya job", "new job", "reset", "shuru se karo", "naya job shuru karo", "restart karo"])
+def test_short_reset_commands_still_reset(cmd):
+    e = Engine()
+    sid = e.new_session().id
+    for line in ["48 volt scooter charge nahi ho raha", *SAFETY[:2]]:
+        e.turn(sid, line)
+    r = e.turn(sid, cmd)
+    assert r["state"] == "INTAKE" and "naya job" in r["say"].lower()
+
+
+@pytest.mark.parametrize("line", ["charger restart karke 56.2 volt aaya", "reset ke baad bhi charger se 56 volt aa raha hai",
+                                  "maine scooter ko reset kiya phir bhi charge nahi ho raha"])
+def test_reset_word_inside_a_sentence_keeps_the_job(line):
+    e = Engine()
+    sid = e.new_session().id
+    for x in ["48 volt scooter charge nahi ho raha", *SAFETY, "haan"]:
+        e.turn(sid, x)
+    r = e.turn(sid, line)
+    assert r["state"] != "INTAKE" and e.sessions[sid].vehicle_class == "48V"
