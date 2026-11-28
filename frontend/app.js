@@ -99,15 +99,52 @@ async function downloadLog() {
 }
 
 // ---- browser speech recognition -----------------------------------------
+// Tap once to start: the mic reopens after each spoken reply (never while Mecmax is speaking).
+// Tap again to stop. It also stops when the job is diagnosed, after two silent turns, or if the
+// mic is blocked. The scripted demo and the text box never open the mic.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
+let listening = false; // the one-tap listening session is on
+let busy = false;      // a heard line is being sent and spoken; don't reopen the mic yet
+let silentTurns = 0;
+
+function setTalk(on) {
+  $("talk").classList.toggle("listening", on);
+  $("talk").textContent = on ? "Sun raha hoon… (tap to stop)" : "🎙️ Tap to talk";
+}
+
+function listen() {
+  if (!rec || !listening || busy) return;
+  try { rec.start(); } catch (err) { if (err.name !== "InvalidStateError") throw err; } // already running
+}
+
+function stopListening(note) {
+  listening = false;
+  try { rec.abort(); } catch {}
+  setTalk(false);
+  if (note) $("heard").textContent = note;
+}
+
 if (SR) {
   rec = new SR();
   rec.lang = "hi-IN";
   rec.interimResults = false;
-  rec.onresult = (e) => send(e.results[0][0].transcript);
-  rec.onend = () => { $("talk").classList.remove("listening"); $("talk").textContent = "🎙️ Tap to talk"; };
-  rec.onerror = (e) => { $("heard").textContent = "Mic error: " + e.error + ". Use the text box."; };
+  rec.onresult = async (e) => {
+    busy = true;
+    silentTurns = 0;
+    const r = await send(e.results[0][0].transcript); // resolves after the reply is spoken
+    busy = false;
+    if (!listening) return;
+    if (r && r.state === "DIAGNOSED" && r.awaiting === "free") return stopListening("Job done. Mic band. Tap to talk again.");
+    listen();
+  };
+  rec.onerror = (e) => {
+    if (e.error === "no-speech" && ++silentTurns >= 2) return stopListening("Kuch sunai nahi diya. Mic band. Tap to talk.");
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") return stopListening("Mic blocked: " + e.error + ". Use the text box.");
+    // Any other error (network, audio-capture, ...) stops the session instead of retrying in a loop.
+    if (e.error !== "no-speech" && e.error !== "aborted") stopListening("Mic error: " + e.error + ". Tap to talk, or use the text box.");
+  };
+  rec.onend = () => listen(); // after a silent turn, listen again (onresult handles the normal path)
 } else {
   $("talk").textContent = "🎙️ Voice not supported here. Use Chrome, or type below.";
   $("talk").disabled = true;
@@ -115,10 +152,12 @@ if (SR) {
 
 $("talk").onclick = () => {
   if (!rec) return;
+  if (listening) return stopListening("Mic band.");
   speechSynthesis.cancel();
-  $("talk").classList.add("listening");
-  $("talk").textContent = "Sun raha hoon…";
-  rec.start();
+  listening = true;
+  silentTurns = 0;
+  setTalk(true);
+  listen();
 };
 $("typed").onsubmit = (e) => { e.preventDefault(); send($("text").value); $("text").value = ""; };
 $("reset").onclick = start;

@@ -162,7 +162,7 @@ Source: `Mecmax_Tech_Stack_revised.md` in the person's scalar folder. Keep the o
 7. **Live host:** Hugging Face Spaces (Docker, `app_port: 8000`) preferred; if Render, make the Dockerfile `CMD` use `${PORT:-8000}`. Open the link once before judging (free tiers sleep).
 8. **Sessions:** single uvicorn worker; cap the in-memory store at ~200 sessions. *(Needs OK.)*
 9. **Keyless rule test:** a `TestClient` test that `GET /` is 200 and `/api/health` reports KEYLESS with no key. *(Needs OK.)*
-10. Say **"tap-to-talk, one tap per reading"**, not "hands-free".
+10. Say **"tap once to start; it listens again after each spoken step (tap to stop)"**, not "hands-free".
 11. Wording: "cited spec lookup + refusal", not "RAG".
 
 ## 6. Pitch / submission checklist
