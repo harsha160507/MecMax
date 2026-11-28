@@ -32,7 +32,7 @@ Run a single server process (one uvicorn worker): sessions live in memory, cappe
 | Mode | When | Speech |
 |---|---|---|
 | KEYLESS (default) | no keys set | Browser Web Speech API (hi-IN) for listening, browser `speechSynthesis` for speaking |
-| SARVAM | `SARVAM_API_KEY` set | Planned: Sarvam Bulbul TTS for customer-note audio (`backend/app/providers/sarvam.py`, not built yet). Listening stays in the browser. Today the key only changes the mode label |
+| SARVAM | `SARVAM_API_KEY` set | The provider is a stub today (`backend/app/providers/sarvam.py`): it never calls Sarvam, and with a key set it answers "TTS not built yet". The customer-note Play button asks `POST /api/tts` first; any error or a timeout of `PROVIDER_TIMEOUT_S` (3 s) falls back to browser speech. Listening stays in the browser |
 
 ## Important
 
