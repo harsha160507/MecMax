@@ -52,6 +52,7 @@ async function api(path, body) {
 async function start() {
   const r = await api("/api/session");
   sessionId = r.session_id;
+  $("download").disabled = !sessionId;
   $("note").hidden = true;
   render(r);
 }
@@ -85,6 +86,18 @@ async function refreshLog() {
     .map((e) => `<li>${e.t} · ${e.kind}${e.item ? " · " + e.item : ""}${e.step ? " · " + e.step : ""}</li>`).join("");
 }
 
+// C3: save the full job log (SOP checklist, readings, citations, refusals) as JSON.
+async function downloadLog() {
+  if (!sessionId) return;
+  const res = await fetch(`/api/session/${sessionId}/log`);
+  const blob = new Blob([JSON.stringify(await res.json(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `mecmax-job-${sessionId}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 // ---- browser speech recognition -----------------------------------------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
@@ -109,6 +122,7 @@ $("talk").onclick = () => {
 };
 $("typed").onsubmit = (e) => { e.preventDefault(); send($("text").value); $("text").value = ""; };
 $("reset").onclick = start;
+$("download").onclick = downloadLog;
 $("play").onclick = () => speak($("noteText").textContent);
 $("demo").onclick = async () => {
   await start();

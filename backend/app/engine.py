@@ -424,7 +424,7 @@ class Engine:
         if s.safety_index < len(checklist):
             return self._reply(s, checklist[s.safety_index]["say"], "yes_no")
         s.record("safety_checklist_complete")
-        return self._after_safety(s, prefix="Shukriya, safety checklist complete. ")
+        return self._after_safety(s, prefix="Shukriya, SOP checklist complete. ")
 
     def _after_safety(self, s: Session, prefix: str = "") -> dict:
         """Safety is done; diagnosis needs a supported, read-back vehicle class first."""
