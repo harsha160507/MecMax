@@ -41,15 +41,24 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `295 passed, 3 xfailed`.
+Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `319 passed, 3 xfailed`.
 
 | Sub-phase | Items | Status |
 |---|---|---|
 | 1A | C6 mode badge, C2 sanity-bound rejection, spoken-number normaliser, parse bugs 1–5 and 8 | **Built and committed** (`570523d`, `e0f1a90`…`b1f998e`) |
 | 1B | C1 vehicle class (48 V and 60 V scooters only), C3 SOP checklist and job log, auto re-listen after one tap (approved), and their fixes | **Built and committed** (`45e6571`…`db900a1`). **5 critical review findings fixed** (`71b6dea`…`66c8535`, tests in `backend/tests/test_review_1b.py`); 8 informational ones still open, see `docs/REVIEW_1B.md` |
-| 1C | C5 customer note (sample `.mp3` needs a teammate's recording), 200-session cap, keyless TestClient test | **Next** (the 1B criticals are fixed) |
-| 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | Not started |
-| 1E | Browser QA, design review, secrets check, fresh-clone Docker check | Not started |
+| 1C | C5 customer note (sample `.mp3` needs a teammate's recording), 200-session cap, keyless TestClient test | **Built and committed** (`81c1b3a`…`c178ba2`). Sample `.mp3` still to be recorded by a teammate |
+| 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | **Next** |
+| 1E | Browser QA (incl. the 1C customer-note caption and sample player), design review, secrets check, fresh-clone Docker check | Not started |
+
+1C done (29 Nov), one commit per small item, each with the suite green:
+- `81c1b3a` C5: the customer note says it is a text note read aloud in the browser; the link reads "Share text on WhatsApp". `test_c5.py` keeps "voice note" out of the UI and every customer note.
+- `f0dbb09` C5: optional labelled sample recording slot (`frontend/samples/customer_note_port_thermistor_harness.mp3`, see `frontend/samples/README.md`). The player shows only when the file exists. No audio file is in the repo yet.
+- `d5979c6` README: the sample slot.
+- `16e9d3d` In-memory sessions capped at 200 (`MAX_SESSIONS`), least recently used evicted; an evicted session gets the existing 404.
+- `b418282` Dockerfile runs uvicorn with `--workers 1` (sessions are in memory); README note.
+- `a3a2877` Tester: cap tests (LRU order, log reads don't refresh, 404 after eviction, reset keeps the id, one worker).
+- `c178ba2` Tester: keyless rule test (`GET /` is 200 and `/api/health` is KEYLESS with no key or an empty key).
 
 Fixed (29 Nov), one commit each, each with its repro as a test first (`backend/tests/test_review_1b.py`):
 - `71b6dea` CR-1: a 1–2 word heard text that is a run of the last prompt is echo in guarded states, so prompt tails ("Sahi hai?", "nikal diya hai?") no longer confirm anything.
@@ -59,7 +68,9 @@ Fixed (29 Nov), one commit each, each with its repro as a test first (`backend/t
 - `66c8535` CR-5: heard text is made valid UTF-8 and cut to 500 characters in `Engine.turn()`, so the job log always encodes.
 
 Still open:
-- **The 8 informational findings** in `docs/REVIEW_1B.md` (the API-level `max_length` and the session cap are informational item 5 and planned for 1C).
+- **The sample customer-note `.mp3`**: a teammate records it in their own voice, following `frontend/samples/README.md` (C5).
+- **Browser check of the 1C customer-note caption and sample player**: not checked in a browser yet (covered only by file-content tests); left for 1E.
+- **The 8 informational findings** in `docs/REVIEW_1B.md`. The session cap from item 5 is done in 1C; its API-level `max_length` on `Turn.text` is still open.
 - **Bugs 6 and 7 from 1A** (README "Known limits"; strict xfail tests):
   - bug 6: filler number words become readings
   - bug 7: a spec question with digits is treated as a reading
