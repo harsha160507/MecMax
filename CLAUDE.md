@@ -94,7 +94,7 @@ Four pillars:
 3. **Cited spec lookup + deterministic refusal** (call it this, not "RAG": the Round 2 build has no LLM or vector DB): every number (V, Ω, pinout, torque) must be quoted verbatim from a verified manual chunk. If it isn't there, the reply is "Verified spec not in corpus, will not guess."
 4. **Cheap-checks-first triage + customer voice note**: the order is fuse → continuity → sensor before any disassembly. At the end, it produces a short plain-Hindi customer note explaining the fault. In keyless mode it is **text** (shared via `wa.me`, read aloud in the app), not a WhatsApp voice note; real audio only comes from a labelled sample `.mp3` or Sarvam TTS if built (§5a).
 
-Demo story: Ramesh, EV scooter not charging → safety lock → fuse/thermistor checks → reads the multimeter value aloud → fault found in the charging-port thermal harness (not the BMS) → refuses a spec for an unindexed aftermarket controller → customer voice note.
+Demo story: Ramesh, EV scooter not charging → safety lock → fuse/thermistor checks → reads the multimeter value aloud → fault found in the charging-port thermal harness (not the BMS) → refuses a spec for an unindexed aftermarket controller → customer note (text, read aloud).
 
 Competitors listed in the doc: Ustaad (ustaadai.netlify.app), THINKCAR Tyler, DIYguru EV Diagnostic Assistant, IgnitionAI, MECH AI, Bluon MasterMechanic, Fleet Rabbit/Vivoka/CoSkip, Vocora.
 The old name "UstaadVoice" collided with Ustaad, so the product is now **Mecmax**. Don't use "Ustaad" anywhere.
@@ -122,11 +122,11 @@ Suggested fixes: keyless fallback mode, 1–2 legally usable EV scooter manuals,
 Point-by-point notes:
 - **Unsourced stats**: valid. Either cite each one (Vahan/SMEV for EV sales, NSDC/ASDC for the skills gap) or cut it. Never present an estimate as fact.
 - **Corpus legality**: valid. Plan: use government ITI/DGT (BharatSkills) EV/electrician course material, cite it, and confirm its licence before using it. Alternatively, write your own clearly labelled "sample manual" for one fictional scooter model. State that the corpus is a demo-sized sample.
-- **No-keys rule**: valid *if* the Round 2 brief says it (it isn't on the public pages, so confirm). Either way, a keyless fallback protects the demo.
+- **No-keys rule**: valid, and confirmed by the official rules (§1a). Keyless is the default mode.
 - **ASR mishearing numbers**: valid, and the most important safety point. Fix: read every number back and wait for a "haan/nahi" confirmation before comparing it to the spec ("Aapne 12.4 volt bola, sahi hai?"). Also reject readings outside plausible ranges.
 - **Spoken confirmation ≠ verification**: valid. Reframe it as a "mandatory safety checklist + timestamped audit log", not as verification. Drop the doc's claim that it "guarantees zero fabricated values"; say "only quotes values found in cited manuals."
 - **Points the review missed:**
-  1. Round 2 has **one shared problem statement** (released 27 Nov). The idea has to be framed as an answer to that statement, and this is the biggest unknown.
+  1. Round 2 has **one shared problem statement** (released 27 Nov). The idea has to be framed as an answer to it; see §1b–1c (resolved 28 Nov).
   2. **Scope**: demo exactly one flow (EV scooter not charging). Mention BS6 and inverter AC only as roadmap.
   3. **Hands-free trigger**: a browser can't truly listen hands-free without a tap. Use push-to-talk on the earpiece/media button, or continuous VAD after one tap, and say so honestly.
   4. **WhatsApp**: a `wa.me` link carries text only, and browser TTS can't be saved as a file. So the keyless customer note is text + read-aloud (§5a item 1). Don't claim a voice note or WhatsApp API integration.
@@ -172,7 +172,7 @@ Source: `Mecmax_Tech_Stack_revised.md` in the person's scalar folder. Keep the o
 - [ ] Provider-risk slide: Sarvam cost/outage → keyless browser fallback, swappable provider interface, alternative Indic ASR/TTS (e.g. AI4Bharat IndicConformer / Indic-TTS open models), caching of common steps.
 - [ ] Unit-economics slide: rough cost per diagnosis and a pricing idea (e.g. per-job or a cheap monthly plan).
 - [ ] Liability slide: an assistant, not a certifier; checklist + audit log; refuses unknown specs.
-- [ ] 3-minute demo script: safety lock → reading read-back → refusal → customer voice note.
+- [ ] 3-minute demo script: safety lock → impossible reading rejected → read-back → refusal → customer note.
 - [x] README with a one-command keyless run (`docker compose up --build`).
 
 ## 7. Open risks
