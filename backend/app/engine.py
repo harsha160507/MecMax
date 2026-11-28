@@ -49,14 +49,15 @@ def is_yes(text: str) -> bool:
     return not is_no(text) and _has_word(text, YES_WORDS)
 
 
-def _load_number_words() -> tuple[dict[str, int], set[str], set[str]]:
+def _load_number_words() -> tuple[dict[str, int], set[str], set[str], set[str]]:
     raw = json.loads((DATA_DIR / "hindi_numbers.json").read_text(encoding="utf-8"))
     nfc = lambda w: unicodedata.normalize("NFC", w.lower())  # noqa: E731
     words = {nfc(w): int(v) for v, ws in raw["words"].items() for w in ws}
-    return words, {nfc(w) for w in raw["decimal_words"]}, {nfc(w) for w in raw["hundred_words"]}
+    return (words, {nfc(w) for w in raw["decimal_words"]}, {nfc(w) for w in raw["hundred_words"]},
+            {nfc(w) for w in raw["thousand_words"]})
 
 
-NUMBER_WORDS, DECIMAL_WORDS, HUNDRED_WORDS = _load_number_words()
+NUMBER_WORDS, DECIMAL_WORDS, HUNDRED_WORDS, THOUSAND_WORDS = _load_number_words()
 # Devanagari unit words Chrome's hi-IN recogniser may emit -> the Latin forms parse_reading knows.
 UNIT_WORDS = {"वोल्ट": "volt", "ओम": "ohm", "किलो": "kilo", "किलोओम": "kohm"}
 _DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -86,20 +87,39 @@ def normalize_number_speech(text: str) -> str:
     def word(i: int) -> int | None:
         return NUMBER_WORDS.get(toks[i]) if 0 <= i < n else None
 
-    def integer_at(i: int) -> tuple[str, int] | None:
-        if _LITERAL_NUM.match(toks[i]):
-            return toks[i], i + 1
-        if literal and not (is_dec(i + 1) or is_dec(i - 1) or (i + 1 < n and toks[i + 1] in HUNDRED_WORDS)):
-            return None
+    def is_scale(i: int) -> bool:
+        return 0 <= i < n and (toks[i] in HUNDRED_WORDS or toks[i] in THOUSAND_WORDS)
+
+    def atom(i: int) -> tuple[int, int] | None:
+        """A whole number token: plain digits or one number word."""
+        if 0 <= i < n and re.fullmatch(r"\d+", toks[i]):
+            return int(toks[i]), i + 1
         v = word(i)
-        if v is None:
+        return (v, i + 1) if v is not None else None
+
+    def integer_at(i: int) -> tuple[str, int] | None:
+        if _LITERAL_NUM.match(toks[i]) and not is_scale(i + 1):
+            return toks[i], i + 1
+        if literal and not re.fullmatch(r"\d+", toks[i]) and not (is_dec(i + 1) or is_dec(i - 1) or is_scale(i + 1)):
             return None
-        j = i + 1
+        first = atom(i)
+        if first is None:
+            return None
+        v, j = first
+        total = 0
+        if 1 <= v <= 99 and j < n and toks[j] in THOUSAND_WORDS:  # "das hazaar" -> 10000
+            total, j = v * 1000, j + 1
+            nxt = atom(j)
+            if nxt is None:
+                return str(total), j
+            v, j = nxt
         if 1 <= v <= 9 and j < n and toks[j] in HUNDRED_WORDS:  # "do sau" -> 200
-            v, j = v * 100, j + 1
-        if v % 100 == 0 and v >= 100 and (w := word(j)) is not None and 0 < w < 100:  # "ek sau das" -> 110
-            v, j = v + w, j + 1
-        return str(v), j
+            total, j = total + v * 100, j + 1
+            nxt = atom(j)
+            if nxt is None or not 0 < nxt[0] < 100:  # "ek sau das" -> 110
+                return str(total), j
+            v, j = nxt
+        return str(total + v), j
 
     def fraction_at(i: int) -> tuple[str, int] | None:
         """Digits after a decimal word: 'do paanch' -> '25', '2' -> '2', 'pachees' -> '25'."""

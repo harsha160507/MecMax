@@ -232,9 +232,16 @@ def test_thousands_separator():
     assert parse_reading("56,2 volt", "V") == 56.2  # decimal comma still works
 
 
-@pytest.mark.xfail(strict=True, reason="'hazaar' unsupported: 'ek hazaar ohm' -> 1 ohm, passes the fuse spec")
-def test_bug_hazaar_not_supported():
-    assert parse_reading("ek hazaar ohm", "ohm") in (None, 1000.0)
+@pytest.mark.parametrize("text,expected", [("ek hazaar ohm", 1000.0), ("das hazaar do sau ohm", 10200.0),
+                                           ("10 hazaar ohm", 10000.0), ("दस हज़ार ohm", 10000.0),
+                                           ("ek hazaar paanch ohm", 1005.0)])
+def test_hazaar_multiplies_by_1000(text, expected):
+    assert parse_reading(text, "ohm") == expected
+
+
+def test_hazaar_on_kohm_step():
+    assert parse_reading("das hazaar do sau ohm", "kohm") == pytest.approx(10.2)
+    assert parse_reading("hazaar ohm", "ohm") is None  # scale word alone is not a number
 
 
 @pytest.mark.xfail(strict=True, reason="kohm step: '99 ohm' -> 99 kohm but '100 ohm' -> 0.1 kohm (1000x jump)")
