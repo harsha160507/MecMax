@@ -188,8 +188,8 @@ def parse_reading(text: str, unit: str) -> float | None:
         value = -value
     has_k = bool(m.group(3))
     said_unit = m.group(4) or ""
-    if unit == "kohm" and not has_k and said_unit.startswith(("ohm", "Ω")) and value >= 100:
-        value = value / 1000.0  # "10200 ohm" -> 10.2 kohm
+    if unit == "kohm" and not has_k and said_unit.startswith(("ohm", "Ω")):
+        value = value / 1000.0  # an explicit plain ohm is always ohm: "10200 ohm" -> 10.2, "99 ohm" -> 0.099
     if unit == "ohm" and has_k:
         value = value * 1000.0
     return value
