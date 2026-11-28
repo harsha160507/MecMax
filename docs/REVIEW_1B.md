@@ -4,7 +4,7 @@ Reviewed range: `3797355..db900a1` on branch `claude/project-thread-6htb45`.
 Date: 29 Nov 2026. Suite at review time: `278 passed, 3 xfailed`.
 Line numbers refer to commit `db900a1`.
 
-**Result: 13 issues (5 critical, 8 informational). Status: INCOMPLETE. Nothing fixed yet.**
+**Result: 13 issues (5 critical, 8 informational). Status: all 5 criticals fixed on 29 Nov (`71b6dea` to `66c8535`, suite `295 passed, 3 xfailed`); the 8 informational items are still open.**
 
 How it ran:
 - One adversarial reviewer sub-agent ran on the whole 1B diff.
@@ -23,7 +23,7 @@ The safety invariants checked:
 
 ---
 
-## Critical (open)
+## Critical (fixed)
 
 ### CR-1: A short echo tail can confirm things (invariant 4): FIXED
 - **Status:** Fixed in `71b6dea` (29 Nov). In the echo-guarded states, a heard text of 1-2 tokens that is a contiguous run of Mecmax's last prompt now counts as echo (`is_echo`), so tails like "Sahi hai?", "nikal diya hai?", "wait kiya hai?" and "T2 pin" no longer tick SOP items, confirm the class or count as a reading. Tests: the `test_cr1_*` tests in `backend/tests/test_review_1b.py`.
@@ -67,7 +67,8 @@ The safety invariants checked:
 - **Repro:** `mera e-rickshaw nahi chal raha, charge nahi hota`, then `haan` four times (SOP), then `48`, then `haan`. The job proceeds on 48 V scooter specs.
 - **Suggested fix:** apply the negation drop only to supported-class candidates, never to the unsupported marker.
 
-### CR-5: One bad character breaks the job log for the whole job (invariant 5)
+### CR-5: One bad character breaks the job log for the whole job (invariant 5): FIXED
+- **Status:** Fixed in `66c8535` (29 Nov). `Engine.turn()` now makes the heard text valid UTF-8 (a lone surrogate becomes `?`) and cuts it to 500 characters before it is parsed or logged, so `GET /api/session/{id}/log` returns 200 after a surrogate turn; the API-level `max_length` on `Turn.text` and the session cap stay with informational item 5. Tests: the `test_cr5_*` tests in `backend/tests/test_review_1b.py`.
 - **Where:** `backend/app/engine.py:366` (`record("heard")`) and `backend/app/main.py:49` (`/log`).
 - **Problem:** a lone UTF-16 surrogate in the turn text is accepted and stored. The turn returns 200, but every later `GET /api/session/{id}/log` returns 500, because encoding to UTF-8 fails. The Download job log button then fails for the rest of the job.
 - **Repro:** `POST /api/turn` with JSON body `{"session_id": "<id>", "text": "\ud800 charge"}`. Then `GET /api/session/<id>/log` returns 500, before and after later turns.
