@@ -16,6 +16,7 @@ INTAKE = "scooter charge nahi ho raha"
 INTAKE_48 = "48 volt scooter charge nahi ho raha"
 INTAKE_60 = "60 volt scooter charge nahi ho raha"
 SPEC_Q = "charger output kitna hona chahiye?"
+CONFIRM = "haan"  # confirms the class read-back ("Aapne 48 volt scooter bola. Sahi hai?")
 TEXT_48 = "54.0 to 58.8"
 TEXT_60 = "64.0 to 68.0"
 
@@ -42,7 +43,7 @@ def at_ask_class():
 # ---- core flows ---------------------------------------------------------------------------------
 
 def test_full_48v_flow_to_diagnosis():
-    e, sid, r = start(INTAKE_48, *SAFETY)
+    e, sid, r = start(INTAKE_48, *SAFETY, CONFIRM)
     assert r["state"] == "AWAIT_READING" and r["step_id"] == "s1_charger"
     assert r["citation"] == "DS-1 Manual §3.1, Charger output check"
     r = start_more(e, sid, "56.2 volt", "haan", "0.2 ohm", "haan", "15 kilo ohm", "haan")
@@ -53,7 +54,7 @@ def test_full_48v_flow_to_diagnosis():
 
 
 def test_full_60v_flow_ends_in_diagnosis():
-    e, sid, r = start(INTAKE_60, *SAFETY)
+    e, sid, r = start(INTAKE_60, *SAFETY, CONFIRM)
     assert r["citation"] == "DS-1 Manual §3.1b, Charger output check (60 V variant)"
     r = start_more(e, sid, "66 volt", "haan", "OL", "haan")
     assert r["state"] == "DIAGNOSED" and r["diagnosis"] == "port_fuse_blown"
@@ -73,7 +74,7 @@ def start_more(e, sid, *lines):
 
 @pytest.mark.parametrize("intake,passed,diag", [(INTAKE_60, True, None), (INTAKE_48, False, "charger_faulty")])
 def test_same_66v_reading_passes_on_60v_fails_on_48v(intake, passed, diag):
-    e, sid, _ = start(intake, *SAFETY)
+    e, sid, _ = start(intake, *SAFETY, CONFIRM)
     r = start_more(e, sid, "66 volt", "haan")
     assert e.sessions[sid].trace[0]["pass"] is passed
     if diag:
@@ -82,9 +83,13 @@ def test_same_66v_reading_passes_on_60v_fails_on_48v(intake, passed, diag):
         assert r["state"] == "AWAIT_READING" and r["step_id"] == "s2_fuse"
 
 
-def test_class_given_at_intake_skips_question():
+def test_class_given_at_intake_skips_question_but_is_read_back():
     e, sid, r = start(INTAKE_60, *SAFETY)
-    assert r["state"] == "AWAIT_READING" and CLASS_QUESTION not in r["say"]
+    assert r["state"] == "CONFIRM_CLASS" and CLASS_QUESTION not in r["say"]
+    assert r["say"].endswith("Aapne 60 volt scooter bola. Sahi hai?") and not r["locked"]
+    r = e.turn(sid, CONFIRM)
+    assert r["state"] == "AWAIT_READING" and r["say"].startswith("Theek hai, 60 volt scooter.")
+    assert "vehicle_class_confirmed" in kinds(e, sid)
     set_ev = [x for x in e.sessions[sid].log if x["kind"] == "vehicle_class_set"]
     assert set_ev == [{**set_ev[0], "vehicle_class": "60V", "source": "intake"}]
 
@@ -92,6 +97,8 @@ def test_class_given_at_intake_skips_question():
 def test_class_asked_after_safety_when_not_given():
     e, sid = at_ask_class()
     r = e.turn(sid, "60")
+    assert r["state"] == "CONFIRM_CLASS" and r["say"] == "Aapne 60 volt scooter bola. Sahi hai?"
+    r = e.turn(sid, CONFIRM)
     assert r["state"] == "AWAIT_READING" and r["say"].startswith("Theek hai, 60 volt scooter.")
     ev = [x for x in e.sessions[sid].log if x["kind"] == "vehicle_class_set"][0]
     assert ev["source"] == "ask_class" and ev["vehicle_class"] == "60V"
@@ -104,7 +111,7 @@ def test_class_asked_after_safety_when_not_given():
 def test_ask_class_accepts_supported_forms(answer, cls):
     e, sid = at_ask_class()
     r = e.turn(sid, answer)
-    assert r["state"] == "AWAIT_READING" and e.sessions[sid].vehicle_class == cls
+    assert r["state"] == "CONFIRM_CLASS" and e.sessions[sid].vehicle_class == cls
 
 
 @pytest.mark.parametrize("intake,cls", [("saath volt scooter charge nahi ho raha", "60V"),
@@ -135,7 +142,7 @@ def test_refusal_then_recovery():
     for bad in ["toto", "pata nahi", "72"]:
         assert e.turn(sid, bad)["refused"]
     r = e.turn(sid, "48")
-    assert r["state"] == "AWAIT_READING" and e.sessions[sid].vehicle_class == "48V"
+    assert r["state"] == "CONFIRM_CLASS" and e.sessions[sid].vehicle_class == "48V"
     log = e.sessions[sid].log
     assert [x["heard"] for x in log if x["kind"] == "class_refused"] == ["toto", "pata nahi", "72"]
 
@@ -147,7 +154,7 @@ def test_unsupported_class_at_intake_refused_only_after_safety():
     assert r["state"] == "ASK_CLASS" and r["refused"] and CLASS_REFUSAL in r["say"]
     ev = [x for x in e.sessions[sid].log if x["kind"] == "class_refused"][0]
     assert ev["at"] == "intake"
-    assert e.turn(sid, "60")["state"] == "AWAIT_READING"
+    assert e.turn(sid, "60")["state"] == "CONFIRM_CLASS"
 
 
 @pytest.mark.parametrize("intake", ["e-rickshaw charge nahi ho raha", "erickshaw charge nahi ho raha",
@@ -231,7 +238,7 @@ def test_spec_question_in_ask_class_asks_class_no_number():
 
 @pytest.mark.parametrize("intake,want,never", [(INTAKE_48, TEXT_48, TEXT_60), (INTAKE_60, TEXT_60, TEXT_48)])
 def test_spec_question_await_reading_answers_own_class_only(intake, want, never):
-    _, _, r = start(intake, *SAFETY, SPEC_Q)
+    _, _, r = start(intake, *SAFETY, CONFIRM, SPEC_Q)
     assert want in r["say"] and never not in r["say"] and r["citation"]
 
 
@@ -245,7 +252,7 @@ def test_class_agnostic_spec_answered_in_ask_class():
 def test_digit_spec_question_becomes_readback_not_other_class_number(q):
     """RISK (known limit): a question with digits is parsed as a reading. It is read back, and no other
     class's spec text is spoken."""
-    _, _, r = start(INTAKE_48, *SAFETY, q)
+    _, _, r = start(INTAKE_48, *SAFETY, CONFIRM, q)
     assert r["state"] == "CONFIRM_READING" and r["say"].startswith("Aapne")
     assert TEXT_60 not in r["say"]
 
@@ -254,7 +261,7 @@ def test_digit_spec_question_becomes_readback_not_other_class_number(q):
 
 def test_log_json_safe_with_open_circuit_and_refusals():
     e, sid = at_ask_class()
-    start_more(e, sid, "72", "60", "99999999999999999999999 volt", "66 volt", "haan", "OL", "haan",
+    start_more(e, sid, "72", "60", CONFIRM, "99999999999999999999999 volt", "66 volt", "haan", "OL", "haan",
                "customer note bana do")
     s = e.sessions[sid]
     json.dumps(s.log, allow_nan=False)
@@ -270,6 +277,8 @@ def test_api_log_contains_vehicle_class():
     assert c.get(f"/api/session/{sid}/log").json()["vehicle_class"] is None
     assert c.post("/api/turn", json={"session_id": sid, "text": "72"}).json()["refused"]
     r = c.post("/api/turn", json={"session_id": sid, "text": "60"}).json()
+    assert r["state"] == "CONFIRM_CLASS"
+    r = c.post("/api/turn", json={"session_id": sid, "text": CONFIRM}).json()
     assert r["state"] == "AWAIT_READING"
     for line in ["66 volt", "haan"]:
         c.post("/api/turn", json={"session_id": sid, "text": line})
@@ -284,7 +293,7 @@ def test_api_log_contains_vehicle_class():
 
 def test_risk_mid_job_class_change_is_read_as_a_reading():
     """RISK: 'actually 60 volt hai' in AWAIT_READING is read back as a 60 V reading; class stays 48V."""
-    e, sid, _ = start(INTAKE_48, *SAFETY)
+    e, sid, _ = start(INTAKE_48, *SAFETY, CONFIRM)
     r = e.turn(sid, "actually 60 volt hai")
     assert r["state"] == "CONFIRM_READING" and e.sessions[sid].vehicle_class == "48V"
 
@@ -296,11 +305,32 @@ def test_risk_class_question_in_intake_but_bare_answer_not_accepted():
     assert e.sessions[sid].vehicle_class is None and r["state"] == "INTAKE"
 
 
-def test_risk_spec_number_spoken_at_intake_before_safety():
-    """RISK: with a class set at INTAKE (no charging keyword yet), a spec question is answered before the
-    HV checklist starts (only SAFETY is 'locked')."""
+def test_spec_question_with_unconfirmed_class_gives_no_number():
+    """A class named at INTAKE is not read back yet, so a class-specific spec question gets the class
+    question, never a number."""
     _, _, r = start("48 volt bike", SPEC_Q)
-    assert r["state"] == "INTAKE" and TEXT_48 in r["say"]
+    assert r["state"] == "INTAKE" and TEXT_48 not in r["say"] and CLASS_QUESTION in r["say"]
+
+
+def test_spec_question_in_confirm_class_asks_for_confirmation_first():
+    e, sid, r = start(INTAKE_48, *SAFETY, SPEC_Q)
+    assert r["state"] == "CONFIRM_CLASS" and TEXT_48 not in r["say"] and "Sahi hai?" in r["say"]
+
+
+@pytest.mark.parametrize("answer,state,cls", [("nahi", "ASK_CLASS", None), ("nahi, 60 volt hai", "CONFIRM_CLASS", "60V"),
+                                              ("nahi, e-rickshaw hai", "ASK_CLASS", None)])
+def test_class_readback_rejected(answer, state, cls):
+    e, sid, _ = start(INTAKE_48, *SAFETY)
+    r = e.turn(sid, answer)
+    s = e.sessions[sid]
+    assert r["state"] == state and s.vehicle_class == cls and not s.class_confirmed
+    assert "vehicle_class_rejected" in kinds(e, sid) and s.trace == []
+
+
+def test_class_readback_rejected_then_confirmed_runs_new_class():
+    e, sid, _ = start(INTAKE_48, *SAFETY, "nahi", "60", CONFIRM)
+    r = e.turn(sid, SPEC_Q)
+    assert TEXT_60 in r["say"] and TEXT_48 not in r["say"]
 
 
 def test_risk_aux_question_with_digits_in_ask_class_is_refused_as_class():
@@ -385,12 +415,12 @@ def test_later_unsupported_class_clears_old_class():
 @pytest.mark.parametrize("q", ["bahattar volt scooter ka charger output kitna hai",
                                "e-rickshaw charger output kitna?"])
 def test_bug_unsupported_class_spec_question_answered(q):
-    _, _, r = start(INTAKE_48, *SAFETY, q)
+    _, _, r = start(INTAKE_48, *SAFETY, CONFIRM, q)
     assert r["refused"] and TEXT_48 not in r["say"]
 
 
 def test_risk_other_supported_class_spec_question_answered_with_session_class():
     """RISK: 'saath volt scooter ka charger output' (no digits) in a 48 V job gets the 48 V range. It is
     labelled '48 V scooter', so the 60 V number is never spoken, but the question is not acknowledged."""
-    _, _, r = start(INTAKE_48, *SAFETY, "saath volt scooter ka charger output kitna hai")
+    _, _, r = start(INTAKE_48, *SAFETY, CONFIRM, "saath volt scooter ka charger output kitna hai")
     assert r["say"].startswith("48 V scooter") and TEXT_60 not in r["say"]

@@ -6,6 +6,7 @@ let sessionId = null;
 const DEMO_SCRIPT = [
   "Yaar, ye 48 volt ka EV scooter charge nahi le raha, controller khol ke dekhu kya?",
   "haan key off hai", "haan MCB nikal diya", "haan gloves pehne hain", "haan paanch minute ho gaya",
+  "haan",  // confirms the class read-back: "Aapne 48 volt scooter bola. Sahi hai?"
   "56.2 volt", "haan",
   "0.2 ohm", "haan",
   "aftermarket controller ka torque kitna hai?",
