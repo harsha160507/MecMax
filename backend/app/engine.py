@@ -174,7 +174,9 @@ def normalize_number_speech(text: str) -> str:
 def parse_reading(text: str, unit: str) -> float | None:
     """Extract a measurement from transcribed speech, in the spec's unit."""
     t = (text or "").lower()
-    if _has_word(t, OPEN_WORDS):
+    # Open circuit only when no literal number was said: "open karke 10.2 k aaya" is 10.2, not OL.
+    # Spelled-out words don't override it, so "open hai, do baar dekha" stays open circuit.
+    if _has_word(t, OPEN_WORDS) and not has_literal_digits(t):
         return math.inf
     t = normalize_number_speech(t)
     # Grouping commas ("1,000", "10,200", "1,00,000") are dropped; a comma is a decimal mark only
