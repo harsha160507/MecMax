@@ -86,3 +86,38 @@ def test_cr1_genuine_short_answers_still_work():
     sid, r = run(e, ["scooter charge nahi ho raha", "haan", "haan", "haan", "haan", "48", "haan", "56.2 volt",
                      "haan"])
     assert r["state"] == "AWAIT_READING" and e.sessions[sid].step_id == "s2_fuse"
+
+
+# ---- CR-2: no spec number before the SOP checklist is complete ----------------------------------
+
+SPEC_QS = ["fuse kitna hona chahiye", "thermistor ka resistance kitna hai", "aux kitna hai",
+           "charger output kitna hona chahiye"]
+NUMBERS = ["1.0 ohm", "9.0", "11.0", "12.0", "14.4", "54.0", "58.8", "67.5", "73.0"]
+
+
+def _no_number(r: dict):
+    assert r["citation"] is None and not any(n in r["say"] for n in NUMBERS), r["say"]
+
+
+def test_cr2_spec_questions_at_intake_give_no_number():
+    for q in SPEC_QS:
+        e = Engine()
+        sid, r = run(e, [q])
+        _no_number(r)
+        assert r["state"] == "INTAKE"
+        if "charger" not in q:  # the class-specific charger spec gets the class question instead
+            assert any(x["kind"] == "spec_withheld" for x in e.sessions[sid].log)
+
+
+def test_cr2_spec_questions_after_voice_reset_give_no_number():
+    for q in SPEC_QS:
+        e = Engine()
+        sid, r = run(e, ["48 volt scooter charge nahi ho raha", *SAFETY, "haan", "naya job", q])
+        _no_number(r)
+        assert r["state"] == "INTAKE"
+
+
+def test_cr2_specs_still_answered_after_the_checklist():
+    e = Engine()
+    sid, r = run(e, ["scooter charge nahi ho raha", *SAFETY, "fuse kitna hona chahiye"])
+    assert r["state"] == "ASK_CLASS" and "1.0 ohm" in r["say"] and r["citation"]

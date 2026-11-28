@@ -34,7 +34,9 @@ MAX_PREVIOUS_JOBS = 5
 ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
 REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
            "Iske liye OEM manual ya authorised service se confirm karo.")
-CLASS_QUESTION = "Scooter kitne volt ka hai: 48 volt ya 60 volt?"
+SPEC_BEFORE_SOP = ("Spec ki value main SOP safety checklist ke baad hi bataunga. "
+                   "Pehle problem batao: kya scooter charge nahi ho raha?")
+CLASS_QUESTION ="Scooter kitne volt ka hai: 48 volt ya 60 volt?"
 CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
 UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "auto", "toto"]
@@ -445,6 +447,9 @@ class Engine:
                 if spec is None:
                     s.record("refusal", query=text)
                     return self._reply(s, REFUSAL, self._awaiting(s), refused=True)
+            if not self._sop_complete(s):  # no spec number before this job's SOP checklist is complete
+                s.record("spec_withheld", query=text, reason="sop_checklist_not_done")
+                return self._reply(s, SPEC_BEFORE_SOP, self._awaiting(s))
             return self._reply(s, spec["text"], self._awaiting(s), citation=spec["citation"])
 
         handler = getattr(self, f"_on_{s.state.lower()}")
@@ -605,6 +610,10 @@ class Engine:
 
     def _locked(self, s: Session) -> bool:
         return s.state == "SAFETY"
+
+    def _sop_complete(self, s: Session) -> bool:
+        """The SOP checklist is done for this job: every state after SAFETY (a reset starts at INTAKE again)."""
+        return s.state not in ("INTAKE", "SAFETY")
 
     def _locked_reply(self, s: Session) -> dict:
         item = self.tree["safety_checklist"][s.safety_index]["say"]
