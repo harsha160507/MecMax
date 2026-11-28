@@ -152,3 +152,25 @@ def test_cr3_class_independent_spec_answered_once_class_confirmed():
     e = Engine()
     sid, r = run(e, ["scooter charge nahi ho raha", *SAFETY, "48", "haan", "fuse kitna hona chahiye"])
     assert r["state"] == "AWAIT_READING" and "1.0 ohm" in r["say"] and r["citation"]
+
+
+# ---- CR-4: a negated verb must not hide an unsupported vehicle -----------------------------------
+
+def test_cr4_negation_after_unsupported_vehicle_still_refuses():
+    e = Engine()
+    for text in ["mera e-rickshaw nahi chal raha, charge nahi hota", "toto nahi chal raha",
+                 "rickshaw nahi charge ho raha"]:
+        assert e.corpus.detect_class(text) == "UNSUPPORTED", text
+        assert e.corpus.detect_class(text, bare_number=True) == "UNSUPPORTED", text
+
+
+def test_cr4_repro_refuses_after_sop():
+    e = Engine()
+    sid, r = run(e, ["mera e-rickshaw nahi chal raha, charge nahi hota", "haan", "haan", "haan", "haan"])
+    assert r["state"] == "ASK_CLASS" and r["refused"] and e.sessions[sid].vehicle_class is None
+    assert [x["at"] for x in e.sessions[sid].log if x["kind"] == "class_refused"] == ["intake"]
+
+
+def test_cr4_negated_supported_class_is_still_dropped():
+    e = Engine()
+    assert e.corpus.detect_class("48 volt nahi, 60 volt scooter hai") == "60V"
