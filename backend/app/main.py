@@ -47,7 +47,7 @@ def tts(body: TtsRequest):
 def new_session():
     s = engine.new_session()
     return {"session_id": s.id, "say": "Namaste, main Mecmax hoon. Problem batao.", "state": s.state,
-            "locked": False, "sop_done": engine._sop_complete(s), "awaiting": "free",
+            "locked": False, "sop_done": engine._sop_complete(s), "notice": None, "awaiting": "free",
             "speech_mode": speech_mode()}
 
 

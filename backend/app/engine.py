@@ -464,17 +464,18 @@ class Engine:
             # Every DS-1 number is for a supported scooter, so none is spoken before the class is confirmed,
             # including the class-independent fuse/thermistor/aux values (never for an e-rickshaw).
             if s.state == "CONFIRM_CLASS":
-                return self._reply(s, "Pehle vehicle class confirm karo. " + self._class_readback(s), "yes_no")
+                return self._reply(s, "Pehle vehicle class confirm karo. " + self._class_readback(s), "yes_no",
+                                   notice="withheld")
             if not s.class_confirmed:
                 if spec.get("vehicle_class"):
                     return self._reply(s, "Ye value vehicle class par depend karti hai. " + CLASS_QUESTION,
-                                       self._awaiting(s))
+                                       self._awaiting(s), notice="withheld")
                 if not self._sop_complete(s):  # no spec number before this job's SOP checklist is complete
                     s.record("spec_withheld", query=text, reason="sop_checklist_not_done")
-                    return self._reply(s, SPEC_BEFORE_SOP, self._awaiting(s))
+                    return self._reply(s, SPEC_BEFORE_SOP, self._awaiting(s), notice="withheld")
                 s.record("spec_withheld", query=text, reason="vehicle_class_not_confirmed")
                 return self._reply(s, "Spec ki value vehicle class confirm hone ke baad hi bataunga. "
-                                      + CLASS_QUESTION, self._awaiting(s))
+                                      + CLASS_QUESTION, self._awaiting(s), notice="withheld")
             if spec.get("vehicle_class"):  # class-specific number: only ever the session's own, confirmed class
                 if asked_class and asked_class != s.vehicle_class:  # never the session's number for another class
                     s.record("refusal", query=text, reason="other_vehicle_class")
@@ -584,7 +585,8 @@ class Engine:
         if not math.isinf(value) and not (lo <= value <= hi):  # open circuit (OL) is always a valid result
             s.record("reading_rejected", step=step["id"], heard=t, reading=fmt(value, unit),
                      bound=f"{fmt(lo, unit)} to {fmt(hi, unit)}", note=spec["plausible_note"])
-            return self._reply(s, "Ye reading possible nahi lagti, dobara measure karo. " + step["say"], "reading")
+            return self._reply(s, "Ye reading possible nahi lagti, dobara measure karo. " + step["say"], "reading",
+                               notice="rejected")
         s.pending_value = value
         return self._reply(s, f"Aapne {fmt(value, spec['unit'])} bola. Sahi hai?", "yes_no")
 
@@ -655,7 +657,7 @@ class Engine:
 
     def _locked_reply(self, s: Session) -> dict:
         item = self.tree["safety_checklist"][s.safety_index]["say"]
-        return self._reply(s, "Diagnostic steps abhi locked hain. Pehle safety. " + item, "yes_no")
+        return self._reply(s, "Diagnostic steps abhi locked hain. Pehle safety. " + item, "yes_no", notice="withheld")
 
     def _awaiting(self, s: Session) -> str:
         return {"SAFETY": "yes_no", "ASK_CLASS": "class", "CONFIRM_CLASS": "yes_no", "AWAIT_READING": "reading",
@@ -666,6 +668,7 @@ class Engine:
             s.state = "CONFIRM_READING"
         s.record("said", text=say)
         out = {"session_id": s.id, "say": say, "state": s.state, "locked": self._locked(s), "sop_done": self._sop_complete(s),
-               "awaiting": awaiting, "step_id": s.step_id, "citation": None, "refused": False}
+               "awaiting": awaiting, "step_id": s.step_id, "citation": None, "refused": False,
+               "notice": "refused" if extra.get("refused") else None}
         out.update(extra)
         return out

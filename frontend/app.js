@@ -40,9 +40,16 @@ function speak(text) {
   });
 }
 
+const NOTICE_LABELS = { rejected: "⚠ Reading rejected", withheld: "🔒 Spec withheld", refused: "✋ Refused" };
+
 function render(r) {
   $("say").textContent = r.say;
-  $("say").classList.toggle("refused", !!r.refused);
+  $("say").classList.toggle("refused", !!r.refused || r.notice === "withheld");
+  $("say").classList.toggle("rejected", r.notice === "rejected");
+  const tag = $("tag");
+  tag.hidden = !NOTICE_LABELS[r.notice];
+  tag.textContent = NOTICE_LABELS[r.notice] || "";
+  tag.className = "tag" + (r.notice === "rejected" ? " rejected" : "");
   const badge = r.locked ? ["🔒 HV locked", "locked"] : !r.sop_done ? ["🔒 SOP pending", "pending"] : ["🔓 Unlocked", "unlocked"];
   $("lock").textContent = badge[0];
   $("lock").className = "pill " + badge[1];

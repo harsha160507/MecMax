@@ -202,3 +202,73 @@ def test_1f_frontend_badge_has_sop_pending_state():
     assert "sop_done" in js
     assert "SOP pending" in js
     assert re.search(r"\.pill\.pending\s*\{", css), "style.css has no .pill.pending rule"
+
+
+# ---------------------------------------------------------------------------
+# Item 4: a rejected reading and a withheld spec must look different from a
+# normal step. Every reply carries `notice`: "rejected", "withheld", "refused"
+# or None.
+# ---------------------------------------------------------------------------
+
+ANY = object()  # notice not pinned for this reply (only the key must exist)
+
+
+def _check_notices(script):
+    e = Engine()
+    sid = e.new_session().id
+    for line, want in script:
+        r = e.turn(sid, line)
+        assert "notice" in r, (line, r["say"])
+        if want is not ANY:
+            assert r["notice"] == want, (line, r["state"], r["say"], r.get("notice"))
+        if r.get("refused"):
+            assert r["notice"] == "refused", (line, r["say"])
+
+
+def test_1f_notice_withheld_before_sop_and_class():
+    _check_notices([
+        ("fuse ka resistance kitna hona chahiye?", "withheld"),   # INTAKE: SPEC_BEFORE_SOP
+        ("charger output kitna hona chahiye?", "withheld"),       # INTAKE: "vehicle class par depend karti hai"
+        ("scooter charge nahi ho raha", ANY),                     # -> SAFETY (no class named)
+        (SAFETY[0], ANY),
+        ("fuse ka resistance kitna hona chahiye?", "withheld"),   # SAFETY: _locked_reply
+        (SAFETY[1], ANY), (SAFETY[2], ANY), (SAFETY[3], ANY),     # -> ASK_CLASS
+        ("fuse ka resistance kitna hona chahiye?", "withheld"),   # "vehicle class confirm hone ke baad"
+        ("charger output kitna hona chahiye?", "withheld"),       # "depend karti hai" after SOP
+    ])
+
+
+def test_1f_notice_on_the_main_flow():
+    _check_notices([
+        ("48 volt scooter charge nahi ho raha", ANY),
+        *[(x, ANY) for x in SAFETY],                              # -> CONFIRM_CLASS
+        ("fuse ka resistance kitna hona chahiye?", "withheld"),   # "Pehle vehicle class confirm karo"
+        ("haan", None),                                           # class confirmed, first step: normal
+        ("562 volt", "rejected"),                                 # implausible at s1_charger
+        ("aftermarket controller ka torque kitna hai?", "refused"),
+        ("bahattar volt scooter ka charger kitna hai?", "refused"),  # unsupported class (72 V) question
+        # (spelled out on purpose: with literal digits, "72 volt ... kitna hai?" is taken as a reading)
+        ("56.2 volt", None),                                      # read-back
+        ("haan", None),                                           # next step
+        ("fuse ka resistance kitna hona chahiye?", None),         # cited spec answer is not withheld
+        ("0.2 ohm", None), ("haan", None),
+        ("open hai", None), ("haan", None),                       # diagnosis
+        ("customer ke liye note bana do", None),
+    ])
+
+
+def test_1f_new_session_reply_has_notice_none():
+    first = TestClient(app).post("/api/session").json()
+    assert "notice" in first and first["notice"] is None
+
+
+def test_1f_frontend_shows_notice_tag():
+    html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+    js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+    css = (FRONTEND_DIR / "style.css").read_text(encoding="utf-8")
+    assert 'id="tag"' in html
+    assert "notice" in js
+    for label in ("Reading rejected", "Spec withheld", "Refused"):
+        assert label in js, label
+    assert re.search(r"#say\.rejected\s*[{,]", css), "style.css has no #say.rejected rule"
+    assert re.search(r"\.tag\s*[{,]", css), "style.css has no .tag rule"
