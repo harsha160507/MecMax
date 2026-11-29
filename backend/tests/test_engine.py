@@ -48,7 +48,8 @@ def test_full_story_reaches_thermistor_diagnosis_and_customer_note():
     r = run(e, sid, "open hai", "haan")       # thermistor open -> harness fault
     assert r["diagnosis"] == "port_thermistor_harness" and r["citation"]
     r = e.turn(sid, "customer ke liye note bana do")
-    assert "safe" in r["customer_note"]["text"] and len(r["customer_note"]["trace"]) == 3
+    text = r["customer_note"]["text"]
+    assert "wiring" in text and "badalne ki zaroorat nahi" in text and len(r["customer_note"]["trace"]) == 3
     json.dumps(e.sessions[sid].log, allow_nan=False)  # log must be JSON-safe (open circuit = inf)
 
 
