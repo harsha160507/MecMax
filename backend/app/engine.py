@@ -54,7 +54,7 @@ REPEAT_STATES = {"SAFETY", "ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFI
 # "ac" (AC mains at the charger step).
 OUT_OF_SCOPE_WORDS = ["petrol", "diesel", "engine", "engine oil", "oil", "motorcycle", "motorbike", "petrol bike",
                       "car ka ac", "ac kharab", "mausam", "weather", "cricket", "car", "पेट्रोल", "डीज़ल", "डीजल",
-                      "इंजन", "ऑयल", "तेल", "मोटरसाइकिल", "कार", "मौसम"]
+                      "इंजन", "ऑयल", "तेल", "tel", "मोटरसाइकिल", "कार", "मौसम"]
 # Same meaning as the INTAKE out-of-scope sentence; no yes/no word, so a real "haan"/"nahi" next is never an echo.
 OUT_OF_SCOPE_REPLY = "Ye mere scope se bahar hai. Main sirf EV scooter charging ka kaam karta hoon. Ab wapas job par. "
 OUT_OF_SCOPE_STATES = {"ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
@@ -75,6 +75,11 @@ NO_CORPUS_PARTS = {
     "BMS": ["bms", "बीएमएस"],
 }
 _PART_BY_WORD = {w: label for label, words in NO_CORPUS_PARTS.items() for w in words}
+# A line that also names an EV scooter charging part stays in scope ("car charger se charge kiya tha").
+IN_SCOPE_WORDS = (["scooter", "charger", "charging", "charge", "charj", "chaarj", "chaarge", "battery", "fuse",
+                   "thermistor", "port", "harness", "connector", "ev", "स्कूटर", "चार्ज", "चार्जिंग", "चार्जर",
+                   "फ्यूज", "फ़्यूज़"]
+                  + [w for words in NO_CORPUS_PARTS.values() for w in words])
 CLASS_QUESTION ="Scooter kitne volt ka hai: 48 volt ya 60 volt?"
 CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
@@ -164,9 +169,10 @@ def is_repeat_request(text: str) -> bool:
 
 def is_out_of_scope(text: str) -> bool:
     """'petrol bike ka engine oil', 'aaj mausam kaisa hai': a topic Mecmax does not cover. Never when the text could
-    be a reading (literal digits, an open-circuit word or a spoken number)."""
+    be a reading (literal digits, an open-circuit word or a spoken number) or names an EV scooter part."""
     t = unicodedata.normalize("NFC", (text or "").strip().lower())
-    return (_has_word(t, OUT_OF_SCOPE_WORDS) and not has_literal_digits(t) and not _has_word(t, OPEN_WORDS)
+    return (_has_word(t, OUT_OF_SCOPE_WORDS) and not _has_word(t, IN_SCOPE_WORDS)
+            and not has_literal_digits(t) and not _has_word(t, OPEN_WORDS)
             and not has_literal_digits(normalize_number_speech(t)))
 
 
@@ -514,7 +520,12 @@ class Engine:
 
         # A topic outside EV scooter charging mid-job: say so, then the same prompt. Nothing is confirmed, rejected
         # or cleared. Never during the SOP checklist (the checklist reply wins) and never over a reading.
-        if s.state in OUT_OF_SCOPE_STATES and is_out_of_scope(t):
+        # A read-back answer that starts with yes/no ("nahi, petrol nahi") is the handler's to decide, and so is
+        # a class answer with a no word ("electric hai, petrol nahi").
+        first = (_tokens(unicodedata.normalize("NFC", t)) or [""])[0]
+        answers = ((s.state in ("CONFIRM_CLASS", "CONFIRM_READING") and (first in YES_WORDS or first in NO_WORDS))
+                   or (s.state == "ASK_CLASS" and is_no(t)))
+        if s.state in OUT_OF_SCOPE_STATES and not answers and is_out_of_scope(t):
             s.record("out_of_scope", heard=text)
             return self._reply(s, OUT_OF_SCOPE_REPLY + self._repeat_prompt(s), self._awaiting(s))
 
