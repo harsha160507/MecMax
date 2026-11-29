@@ -26,3 +26,16 @@ def test_every_reply_starts_with_uppercase_or_digit():
     assert bad == []
 
 
+# Item 10
+def _rule(selector: str) -> str:
+    m = re.search(r"(?m)^\s*" + re.escape(selector) + r"\s*\{([^}]*)\}", CSS)
+    assert m, f"no {selector} rule"
+    return m.group(1)
+
+
+def test_header_wraps():
+    assert re.search(r"flex-wrap\s*:\s*wrap", _rule("header"))
+
+
+def test_pill_does_not_break():
+    assert re.search(r"white-space\s*:\s*nowrap", _rule(".pill"))
