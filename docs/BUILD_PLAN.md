@@ -41,7 +41,7 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-thread-6htb45`; only the cleanup commit `e71242a` is pushed. Suite: `414 passed, 3 xfailed`.
+Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-thread-6htb45`; only the cleanup commit `e71242a` is pushed. Suite: `440 passed, 3 xfailed`.
 
 | Sub-phase | Items | Status |
 |---|---|---|
@@ -50,7 +50,7 @@ Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-t
 | 1C | C5 customer note (sample `.mp3` needs a teammate's recording), 200-session cap, keyless TestClient test | **Built and committed** (`81c1b3a`…`c178ba2`). Sample `.mp3` still to be recorded by a teammate |
 | 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | **Built and committed** (`109a4a4`…`b6e226d`). Licence not yet confirmed, so DS-1 is kept |
 | 1E | Browser QA (incl. the 1C customer-note caption and sample player, and the 1D Play path), design review, secrets check, fresh-clone Docker check | **Done** (29 Nov, no commits). Both secrets checks print nothing; a fresh clone with no `.env` starts KEYLESS and `GET /` is 200; 13 QA findings, 1–10 approved for 1F |
-| 1F | Fix 1E QA findings 1–10 (11–13 left alone) | **Built and committed** (`d839fc3`…`35c7cea`). `/review` found 0 critical and 21 informational issues, all still open; see `docs/REVIEW_1F.md` |
+| 1F | Fix 1E QA findings 1–10 (11–13 left alone) | **Built and committed** (`d839fc3`…`35c7cea`). `/review` found 0 critical and 21 informational issues; N1, N6 and N9 fixed (`3c3790a`, `e65c075`, `3656e38`), the other 18 still open; see `docs/REVIEW_1F.md` |
 
 1F done (29 Nov), one commit per item in the user's order, each verified green on a clean worktree:
 - `d839fc3` #7: customer notes no longer say untested battery, motor or controller are safe; they say these were not tested and don't need replacing.
@@ -64,7 +64,12 @@ Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-t
 - `c37aeaa` #9: a diagnosis reply that starts with the reading is capitalised.
 - `35c7cea` #10: at 375 px the header wraps and pills never split.
 
-Before recording the demo: do a hard reload (Ctrl+Shift+R), because a cached old `app.js` hides the 1F changes (REVIEW_1F N6).
+1F review fixes (29 Nov), one commit each, not pushed, suite `440 passed, 3 xfailed`:
+- `3c3790a` N1: in CONFIRM_CLASS, a spec question naming another class (72 V, e-rickshaw, or the other supported class) clears the class, logs `vehicle_class_cleared` and asks the class question again, so a "haan" can no longer confirm the old class. Tests: `backend/tests/test_1f_n1.py`.
+- `e65c075` N9: `docs/demo-script.md` matches the current app: badge sequence, class read-back, the "562 volt" rejection, the refusal that repeats the step, the text-only customer note; no claim that the BMS or controller are fine.
+- `3656e38` N6: `index.html` loads `app.js?v=1f-n6` and `style.css?v=1f-n6`, and `GET /` is sent with `Cache-Control: no-cache`. Bump the suffix whenever either file changes. Tests: `backend/tests/test_1f_n6.py`.
+
+Before recording the demo, a hard reload (Ctrl+Shift+R) is still a good idea for a browser that cached the page before N6.
 
 1D done (29 Nov), one commit per small item, each with the suite green (agent per commit):
 - `109a4a4` C4 (main session): BharatSkills/NIMI licence **not yet confirmed**. The website policy contradicts itself (its copyright policy needs DGT permission, its terms allow free reuse with acknowledgement) and the NIMI Mechanic Electric Vehicle book reserves all rights. DS-1 is kept; nothing is cited to BharatSkills, NIMI or DGT. Record and sources in `docs/LICENCE_CHECK_C4.md`; `content_licence` note in the corpus and README; `test_c4.py` guards it.
