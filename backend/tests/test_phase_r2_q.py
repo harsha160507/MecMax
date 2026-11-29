@@ -213,3 +213,25 @@ def test_yes_led_real_spec_question_still_refused():
     r = e.turn(s.id, "haan, aftermarket controller ka torque kitna?")
     assert r["refused"] and r["say"].endswith(RB["CR1"]), r["say"]
     assert not kinds(e, s, "reading_confirmed") and e.sessions[s.id].pending_value == 56.2
+
+
+@pytest.mark.parametrize("q,switch", [("haan, 60 volt?", True), ("haan 60 volt hai kya?", True),
+                                      ("haan kya 60 volt?", True), ("theek hai, 60 volt kya?", True),
+                                      ("sahi hai, 60 volt?", True), ("haan 72 volt?", False),
+                                      ("haan kya 72 volt?", False)])
+def test_yes_led_question_naming_other_class_never_confirms(q, switch):
+    e, s = drive(SOP)
+    sess = e.sessions[s.id]
+    r = e.turn(s.id, q)
+    assert not sess.class_confirmed and not kinds(e, s, "vehicle_class_confirmed"), r["say"]
+    if switch:
+        assert sess.state == "CONFIRM_CLASS" and r["say"] == "Aapne 60 volt scooter bola. Sahi hai?", r["say"]
+    else:
+        assert sess.state == "ASK_CLASS" and sess.vehicle_class is None and r["refused"], r["say"]
+
+
+@pytest.mark.parametrize("yes", ["haan", "haan sahi hai"])
+def test_plain_yes_still_confirms_class_after_guard(yes):
+    e, s = drive(SOP)
+    r = e.turn(s.id, yes)
+    assert e.sessions[s.id].class_confirmed and r["state"] == "AWAIT_READING", r["say"]
