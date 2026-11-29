@@ -54,7 +54,7 @@
     {
       "id": "aux_12v",
       "name": "Auxiliary 12 V supply",
-      "keywords": ["12v", "12 volt", "aux", "auxiliary", "dc-dc", "ऑक्स"],
+      "keywords": ["12v", "12 volt", "aux", "auxiliary", "dc-dc", "ऑक्स", "dc dc", "dc dc converter", "डीसी-डीसी"],
       "min": 12.0, "max": 14.4, "unit": "V",
       "text": "Auxiliary 12 V rail, key on: 12.0 to 14.4 V.",
       "citation": "DS-1 Manual §2.4, Auxiliary supply",

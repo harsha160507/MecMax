@@ -258,3 +258,23 @@ def test_named_component_never_gets_charger_spec(steps, q, citation):
 def test_guard_charger_question_still_gets_31(steps, q):
     e, s, r = reply(steps, q)
     assert r["citation"] == CIT_31 and "54.0 to 58.8 V DC" in r["say"], r["say"]
+
+
+# ---- Reviewer leak after ac20e11: "dc-dc" names the aux supply, never the charger ----------------------------
+@pytest.mark.parametrize("step_id", list(STEPS))
+@pytest.mark.parametrize("q", ["dc-dc ka voltage kitna", "dc dc converter ka output kitna"])
+def test_dcdc_question_gets_aux_spec(step_id, q):
+    e, s, r = reply(STEPS[step_id], q)
+    _, _, known = reply(STEPS[step_id], "aux kitna hona chahiye")
+    assert_not_charger_spec(e, r)
+    assert known["citation"] == CIT_24
+    assert_spec_then_step(e, s, r, step_id, CIT_24, e.corpus.specs["aux_12v"]["text"])
+    assert r["say"] == known["say"]
+
+
+@pytest.mark.parametrize("step_id", list(STEPS))
+def test_devanagari_dcdc_never_gets_charger_spec(step_id):
+    """No Devanagari aux keyword is required yet: the aux spec or a refusal, never §3.1."""
+    e, s, r = reply(STEPS[step_id], "डीसी-डीसी का वोल्टेज कितना")
+    assert_not_charger_spec(e, r)
+    assert r["citation"] == CIT_24 or (r["refused"] and r["citation"] is None), r["say"]
