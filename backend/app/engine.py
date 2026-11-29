@@ -49,6 +49,10 @@ REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi 
            "Iske liye OEM manual ya authorised service se confirm karo.")
 SPEC_BEFORE_SOP = ("Spec ki value main SOP safety checklist ke baad hi bataunga. "
                    "Pehle problem batao: kya scooter charge nahi ho raha?")
+# Parts with no DS-1 corpus entry: a spec question naming one must never get another part's number
+# ("controller ka voltage" matched the charger spec on "voltage" alone).
+NO_CORPUS_PARTS = {"controller": "Controller", "motor": "Motor", "bms": "BMS", "battery": "Battery"}
+GENERIC_SPEC_WORDS = {"voltage", "volt", "output"}
 CLASS_QUESTION ="Scooter kitne volt ka hai: 48 volt ya 60 volt?"
 CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
@@ -501,6 +505,12 @@ class Engine:
                 s.record("spec_withheld", query=text, reason="vehicle_class_not_confirmed")
                 return self._reply(s, "Spec ki value vehicle class confirm hone ke baad hi bataunga. "
                                       + CLASS_QUESTION, self._awaiting(s), notice="withheld")
+            part = next((p for p in NO_CORPUS_PARTS if _has_word(t, [p])), None)
+            if part and not _has_word(t, [k for k in spec["keywords"] if k not in GENERIC_SPEC_WORDS]):
+                s.record("refusal", query=text, reason="part_not_in_corpus", part=part)
+                say = (f"{NO_CORPUS_PARTS[part]} ka koi cited number mere manual mein nahi hai. "
+                       "Main andaza nahi lagaunga.")
+                return self._reply(s, self._then_prompt(s, say), self._awaiting(s), refused=True)
             if spec.get("vehicle_class"):  # class-specific number: only ever the session's own, confirmed class
                 if asked_class and asked_class != s.vehicle_class:  # never the session's number for another class
                     s.record("refusal", query=text, reason="other_vehicle_class")
