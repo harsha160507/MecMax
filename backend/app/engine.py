@@ -50,6 +50,14 @@ REPEAT_WORDS = ["phir se", "fir se", "phirse", "firse", "dobara bolo", "dubara b
                 "रिपीट"]
 REPEAT_LEAD = "Main phir se bolta hoon: "
 REPEAT_STATES = {"SAFETY", "ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
+# Mid-job topics outside EV scooter charging (whole words only). Never bare "bike"/"gaadi" (class words) or bare
+# "ac" (AC mains at the charger step).
+OUT_OF_SCOPE_WORDS = ["petrol", "diesel", "engine", "engine oil", "oil", "motorcycle", "motorbike", "petrol bike",
+                      "car ka ac", "ac kharab", "mausam", "weather", "cricket", "car", "पेट्रोल", "डीज़ल", "डीजल",
+                      "इंजन", "ऑयल", "तेल", "मोटरसाइकिल", "कार", "मौसम"]
+# Same meaning as the INTAKE out-of-scope sentence; no yes/no word, so a real "haan"/"nahi" next is never an echo.
+OUT_OF_SCOPE_REPLY = "Ye mere scope se bahar hai. Main sirf EV scooter charging ka kaam karta hoon. Ab wapas job par. "
+OUT_OF_SCOPE_STATES = {"ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
 MAX_PREVIOUS_JOBS = 5
 MAX_HEARD_CHARS = 500  # one spoken turn; longer text is cut before it is parsed or logged
 ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
@@ -152,6 +160,14 @@ def is_repeat_request(text: str) -> bool:
                       + r"(?![a-z0-9ऀ-ॣ०-ॿ])", " ", rest)
     return not (is_no(rest) or is_yes(rest) or _has_word(rest, OPEN_WORDS) or _has_word(rest, QUESTION_WORDS)
                 or has_literal_digits(normalize_number_speech(rest)))
+
+
+def is_out_of_scope(text: str) -> bool:
+    """'petrol bike ka engine oil', 'aaj mausam kaisa hai': a topic Mecmax does not cover. Never when the text could
+    be a reading (literal digits, an open-circuit word or a spoken number)."""
+    t = unicodedata.normalize("NFC", (text or "").strip().lower())
+    return (_has_word(t, OUT_OF_SCOPE_WORDS) and not has_literal_digits(t) and not _has_word(t, OPEN_WORDS)
+            and not has_literal_digits(normalize_number_speech(t)))
 
 
 def _has_word(text: str, words: list[str]) -> bool:
@@ -495,6 +511,12 @@ class Engine:
         if s.state in REPEAT_STATES and is_repeat_request(t):
             s.record("repeat_requested", heard=text)
             return self._reply(s, REPEAT_LEAD + self._repeat_prompt(s), self._awaiting(s))
+
+        # A topic outside EV scooter charging mid-job: say so, then the same prompt. Nothing is confirmed, rejected
+        # or cleared. Never during the SOP checklist (the checklist reply wins) and never over a reading.
+        if s.state in OUT_OF_SCOPE_STATES and is_out_of_scope(t):
+            s.record("out_of_scope", heard=text)
+            return self._reply(s, OUT_OF_SCOPE_REPLY + self._repeat_prompt(s), self._awaiting(s))
 
         if s.state == "DIAGNOSED" and _has_word(t, NOTE_WORDS):
             return self._reply(s, "Customer ke liye note taiyaar hai.", "free",
