@@ -197,3 +197,68 @@ def test_guard_naya_job_resets():
     e, s = drive(S2)
     r = e.turn(s.id, "naya job")
     assert r["say"] == "Theek hai, naya job shuru. Problem batao." and r["state"] == "INTAKE"
+
+
+# ---- Reviewer regressions after c1fb8e9: expected behaviour is the pre-d2 one (dde8904) ----
+STEP1 = Engine().steps["s1_charger"]["say"]
+NOT_READ = "Reading samajh nahi aayi. Sirf number aur unit bolo. " + STEP1
+
+
+def kinds_after(e, s, n):
+    return [x["kind"] for x in e.sessions[s.id].log[n:]]
+
+
+def test_r1_class_readback_no_answer_is_a_rejection():
+    e, s = drive(SOP)  # CONFIRM_CLASS, 48 V read back
+    n = len(e.sessions[s.id].log)
+    r = e.turn(s.id, "nahi, ye car nahi scooter hai")
+    sess = e.sessions[s.id]
+    assert r["say"] == "Theek hai. Scooter kitne volt ka hai: 48 volt ya 60 volt?", r["say"]
+    assert sess.state == "ASK_CLASS" and sess.vehicle_class is None
+    k = kinds_after(e, s, n)
+    assert "vehicle_class_rejected" in k and "out_of_scope" not in k
+
+
+@pytest.mark.parametrize("q", ["nahi, petrol nahi", "nahi, ye petrol gaadi nahi", "haan, petrol nahi EV hai",
+                               "हाँ, पेट्रोल नहीं"])
+def test_r1_reading_readback_answer_starting_yes_no_is_a_no(q):
+    e, s = drive(CR1)
+    n = len(e.sessions[s.id].log)
+    r = e.turn(s.id, q)
+    sess = e.sessions[s.id]
+    assert r["say"] == "Theek hai, reading dobara bolo.", r["say"]
+    assert sess.state == "AWAIT_READING" and sess.pending_value is None
+    assert "out_of_scope" not in kinds_after(e, s, n)
+
+
+def test_r2_in_scope_spec_question_naming_car_gets_31():
+    e, s = drive(S1)
+    r = e.turn(s.id, "charger ka output kitna hai, car wala nahi")
+    assert r["citation"] == "DS-1 Manual §3.1, Charger output check", r["say"]
+    assert "54.0 to 58.8 V DC" in r["say"]
+
+
+@pytest.mark.parametrize("q", ["scooter ka motor engine jaisa garam ho raha hai", "charger ka oil jaisa smell",
+                               "car charger se charge kiya tha", "charger car battery se lagaya"])
+def test_r3_in_scope_ev_line_is_not_out_of_scope(q):
+    e, s = drive(S1)
+    n = len(e.sessions[s.id].log)
+    r = e.turn(s.id, q)
+    assert r["say"] == NOT_READ, r["say"]
+    assert "out_of_scope" not in kinds_after(e, s, n)
+
+
+def test_r4_ask_class_electric_not_petrol():
+    e, s = drive(["scooter charge nahi ho raha"] + SOP[1:])  # ASK_CLASS
+    assert e.sessions[s.id].state == "ASK_CLASS"
+    n = len(e.sessions[s.id].log)
+    r = e.turn(s.id, "electric hai, petrol nahi")
+    assert r["say"] == "Samajh nahi aaya. Scooter kitne volt ka hai: 48 volt ya 60 volt?", r["say"]
+    assert r["state"] == "ASK_CLASS" and "out_of_scope" not in kinds_after(e, s, n)
+
+
+def test_guard_roman_tel_is_out_of_scope():
+    e, s = drive(S1)
+    n = len(e.sessions[s.id].log)
+    r = e.turn(s.id, "engine ka tel kaunsa")
+    assert_scope_reply(e, s, r, STEP1, n)
