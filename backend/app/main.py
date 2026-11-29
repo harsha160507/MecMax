@@ -70,7 +70,8 @@ def session_log(session_id: str):
 
 @app.get("/")
 def index():
-    return FileResponse(FRONTEND / "index.html")
+    # no-cache: the browser re-checks index.html each load, so the ?v= suffix on app.js/style.css takes effect
+    return FileResponse(FRONTEND / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
