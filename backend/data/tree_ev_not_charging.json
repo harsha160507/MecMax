@@ -35,15 +35,15 @@
   "diagnoses": {
     "charger_faulty": {
       "mechanic": "Charger ka output spec se bahar hai. Charger kharab hai. Scooter ka battery ya controller kholne ki zaroorat nahi.",
-      "customer": "Namaste. Aapke scooter ki battery aur motor bilkul theek hain. Sirf charger kharab hai, isliye charging nahi ho rahi thi. Naya charger lagane se problem theek ho jayegi."
+      "customer": "Namaste. Aapke scooter ka charger kharab hai, isliye charging nahi ho rahi thi. Naya charger lagane se problem theek ho jayegi. Battery aur motor humne test nahi kiye, lekin is problem ke liye unhe badalne ki zaroorat nahi hai."
     },
     "port_fuse_blown": {
       "mechanic": "Charging port ka fuse blown hai. Fuse badlo, aur phir check karo ki port mein short ya jalne ka nishaan toh nahi.",
-      "customer": "Namaste. Aapke scooter ki battery aur controller safe hain. Charging point ka ek chhota fuse jal gaya tha. Fuse badalne se charging wapas chalu ho jayegi."
+      "customer": "Namaste. Charging point ka ek chhota fuse jal gaya tha, isliye charging nahi ho rahi thi. Fuse badalne se charging wapas chalu ho jayegi. Battery aur controller humne test nahi kiye, lekin is problem ke liye unhe badalne ki zaroorat nahi hai."
     },
     "port_thermistor_harness": {
       "mechanic": "Charging port ka thermistor ya uski wiring kharab hai. BMS ko charging block karne ka galat signal mil raha hai. Port harness badlo. BMS ya controller mat badlo.",
-      "customer": "Namaste. Aapke scooter ki main battery aur controller bilkul safe hain. Charging point ki ek temperature sensor wiring kharab ho gayi thi, isliye scooter charge lena band kar raha tha. Sirf woh wiring badalni padegi."
+      "customer": "Namaste. Charging point ki ek temperature sensor wiring kharab ho gayi thi, isliye scooter charge lena band kar raha tha. Sirf woh wiring badalni padegi. Battery aur controller humne test nahi kiye, lekin is problem ke liye unhe badalne ki zaroorat nahi hai."
     },
     "escalate_bms": {
       "mechanic": "Charger, fuse aur thermistor teeno spec mein hain. Aage BMS diagnosis ke liye verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. Authorised service ya OEM tool ki zaroorat hai.",

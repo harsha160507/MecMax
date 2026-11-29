@@ -13,9 +13,9 @@ slot for **one** pre-recorded sample, so the demo can also play real audio.
 - **Text:** read exactly the customer text of that diagnosis from
   `backend/data/tree_ev_not_charging.json`:
 
-  > Namaste. Aapke scooter ki main battery aur controller bilkul safe hain. Charging point ki ek
-  > temperature sensor wiring kharab ho gayi thi, isliye scooter charge lena band kar raha tha.
-  > Sirf woh wiring badalni padegi.
+  > Namaste. Charging point ki ek temperature sensor wiring kharab ho gayi thi, isliye scooter
+  > charge lena band kar raha tha. Sirf woh wiring badalni padegi. Battery aur controller humne
+  > test nahi kiye, lekin is problem ke liye unhe badalne ki zaroorat nahi hai.
 
   If that text changes in the tree JSON, re-record.
 
