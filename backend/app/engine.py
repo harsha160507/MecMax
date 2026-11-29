@@ -20,6 +20,8 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .spoken import to_spoken
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 # C5: optional pre-recorded sample of a customer note, in a team member's own voice (see samples/README.md).
 SAMPLES_DIR = Path(__file__).resolve().parents[2] / "frontend" / "samples"
@@ -59,7 +61,10 @@ NEGATION_WORDS = {"nahi", "nahin", "nhi", "nai", "not", "no", "नहीं"}
 
 
 def _tokens(text: str) -> list[str]:
-    return [w.strip(".") for w in re.findall(r"[\w.]+", (text or "").lower()) if w.strip(".")]
+    # U+0900-U+097F keeps Devanagari vowel signs inside their word (\w alone splits "सही" into pieces);
+    # the danda (U+0964/U+0965) is punctuation, like ".".
+    return [w.strip(".") for w in re.findall(r"[\w.\u0900-\u0963\u0966-\u097F]+", (text or "").lower())
+            if w.strip(".")]
 
 
 def is_echo(heard: str, last_said: str | None) -> bool:
@@ -421,13 +426,16 @@ class Engine:
         self.sessions.move_to_end(session_id)  # most recently used
         text = clean_heard(text)
         t = text.strip().lower()
-        last_said = next((e["text"] for e in reversed(s.log) if e["kind"] == "said"), None)
+        last = next((e for e in reversed(s.log) if e["kind"] == "said"), None)
+        last_said = last["text"] if last else None
+        last_spoken = last.get("spoken") if last else None
         s.record("heard", text=text)
 
         # Echo defence: with auto re-listen the mic can hear Mecmax's own prompt. Never let it count as a
         # confirmation or a reading. (INTAKE and ASK_CLASS are left out: genuine answers there repeat the prompt's
         # words, and an echo there cannot confirm anything; the SOP checklist and read-backs still follow.)
-        if s.state in ECHO_GUARDED_STATES and is_echo(t, last_said):
+        # The echo may be of the Roman `say` (browser TTS) or of the Devanagari `say_spoken` (Sarvam voice).
+        if s.state in ECHO_GUARDED_STATES and (is_echo(t, last_said) or is_echo(t, last_spoken)):
             s.record("echo_ignored", heard=text)
             say = ECHO_REPLY + (last_said if not last_said.startswith(ECHO_REPLY) else last_said[len(ECHO_REPLY):])
             return self._reply(s, say, self._awaiting(s))
@@ -506,7 +514,7 @@ class Engine:
         d = self.tree["diagnoses"][s.diagnosis]
         name = f"customer_note_{s.diagnosis}.mp3"
         has_sample = (SAMPLES_DIR / name).is_file()
-        return {"text": d["customer"], "lang": "hi-IN", "trace": s.trace,
+        return {"text": d["customer"], "text_spoken": to_spoken(d["customer"]), "lang": "hi-IN", "trace": s.trace,
                 "sample_audio": f"{SAMPLES_URL}/{name}" if has_sample else None,
                 "sample_label": SAMPLE_LABEL if has_sample else None}
 
@@ -694,8 +702,9 @@ class Engine:
     def _reply(self, s: Session, say: str, awaiting: str, **extra) -> dict:
         if s.state == "AWAIT_READING" and awaiting == "yes_no":
             s.state = "CONFIRM_READING"
-        s.record("said", text=say)
-        out = {"session_id": s.id, "say": say, "state": s.state, "locked": self._locked(s), "sop_done": self._sop_complete(s),
+        spoken = to_spoken(say)  # Devanagari for TTS; `say` (Roman) stays on screen
+        s.record("said", text=say, spoken=spoken)
+        out = {"session_id": s.id, "say": say, "say_spoken": spoken, "state": s.state, "locked": self._locked(s), "sop_done": self._sop_complete(s),
                "awaiting": awaiting, "step_id": s.step_id, "citation": None, "refused": False,
                "notice": "refused" if extra.get("refused") else None}
         out.update(extra)

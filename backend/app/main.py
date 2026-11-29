@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from .engine import MAX_HEARD_CHARS, Engine
 from .providers import mode_label, speech_mode, tts_or_fallback
+from .spoken import to_spoken
 
 app = FastAPI(title="Mecmax")
 engine = Engine()
@@ -45,7 +46,8 @@ def tts(body: TtsRequest):
 @app.post("/api/session")
 def new_session():
     s = engine.new_session()
-    return {"session_id": s.id, "say": "Namaste, main Mecmax hoon. Problem batao.", "state": s.state,
+    say = "Namaste, main Mecmax hoon. Problem batao."
+    return {"session_id": s.id, "say": say, "say_spoken": to_spoken(say), "state": s.state,
             "locked": False, "sop_done": engine._sop_complete(s), "notice": None, "awaiting": "free",
             "speech_mode": speech_mode()}
 
