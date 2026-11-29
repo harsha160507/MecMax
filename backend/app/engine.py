@@ -555,7 +555,9 @@ class Engine:
         nt = unicodedata.normalize("NFC", t)
         asks = _has_word(nt, QUESTION_WORDS) or (_has_word(nt, TELL_WORDS)
                                                   and (self.corpus.lookup(t) or self._part_named(t)))
-        if s.state not in ("CONFIRM_READING",) and asks and not looks_like_reading:
+        # At a reading read-back a real question gets its answer and then the read-back again (pending kept);
+        # a line starting with haan/nahi is the read-back handler's.
+        if asks and not looks_like_reading and not (s.state == "CONFIRM_READING" and answers):
             if self._locked(s):
                 return self._locked_reply(s)
             asked_class = self.corpus.detect_class(t)  # "bahattar volt scooter ka charger kitna" names 72 V
@@ -614,7 +616,7 @@ class Engine:
                 if spec is None:
                     s.record("refusal", query=text)
                     return self._reply(s, self._then_prompt(s, REFUSAL), self._awaiting(s), refused=True)
-            return self._reply(s, spec["text"], self._awaiting(s), citation=spec["citation"])
+            return self._reply(s, self._then_prompt(s, spec["text"]), self._awaiting(s), citation=spec["citation"])
 
         handler = getattr(self, f"_on_{s.state.lower()}")
         return handler(s, t)
@@ -792,7 +794,7 @@ class Engine:
         return self._current_prompt(s)
 
     def _then_prompt(self, s: Session, say: str) -> str:
-        prompt = self._current_prompt(s)
+        prompt = self._repeat_prompt(s) if s.state == "CONFIRM_READING" else self._current_prompt(s)
         return say if not prompt or say.rstrip().endswith(prompt) else f"{say} {prompt}"
 
     def _diagnose(self, s: Session, diag: str, prefix: str = "", citation: str | None = None) -> dict:
