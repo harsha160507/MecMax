@@ -43,8 +43,9 @@ function speak(text) {
 function render(r) {
   $("say").textContent = r.say;
   $("say").classList.toggle("refused", !!r.refused);
-  $("lock").textContent = r.locked ? "🔒 HV locked" : "🔓 Unlocked";
-  $("lock").className = "pill " + (r.locked ? "locked" : "unlocked");
+  const badge = r.locked ? ["🔒 HV locked", "locked"] : !r.sop_done ? ["🔒 SOP pending", "pending"] : ["🔓 Unlocked", "unlocked"];
+  $("lock").textContent = badge[0];
+  $("lock").className = "pill " + badge[1];
   const c = $("citation");
   c.hidden = !r.citation;
   c.textContent = r.citation ? "Source: " + r.citation : "";
