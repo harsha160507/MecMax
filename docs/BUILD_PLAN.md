@@ -41,7 +41,7 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-thread-6htb45`; only the cleanup commit `e71242a` is pushed. Suite: `625 passed, 3 xfailed`.
+Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-thread-6htb45`; only the cleanup commit `e71242a` is pushed. Suite: `1028 passed, 3 xfailed` (after Phase R, below).
 
 | Sub-phase | Items | Status |
 |---|---|---|
@@ -78,6 +78,29 @@ Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-t
 - **Keyless voice change:** browser TTS now reads the Devanagari text. With a Hindi voice this sounds better; a browser with no Hindi voice may read nothing (the text is always on screen).
 - **Devanagari wording** needs a native speaker's check (e.g. "key" → "की", cited spec texts transliterated word for word).
 - Fresh-clone check (29 Nov, after 1G): no `.env`, `docker compose up --build` starts KEYLESS, `GET /` 200, `/api/health` `tts: browser`. Both secrets checks print nothing; the real key is not in git history.
+
+### Phase R: reply quality (29–30 Nov)
+
+A read-only Verifier ran 49 realistic inputs (Roman Hindi, Hinglish, Devanagari, noise, out of scope, haan/nahi, repeats, topic change): 33 pass, 14 real failures, 2 known bugs, no safety bypass. The user approved causes a2, b, a1, d1, d2, a3 and c (a4 and d3 skipped on purpose). For each cause a Tester wrote failing tests first, a Fixer committed with the suite green, and a Reviewer checked the commit; every Reviewer finding was fixed in a further commit before the next cause. Not pushed. Suite: `625 passed, 3 xfailed` → `1028 passed, 3 xfailed` (the 3 known xfails).
+
+| Cause | Commits | Inputs: before → after |
+|---|---|---|
+| a2 Devanagari haan/nahi | `54ff4ec` | X1 "हाँ, चाबी बंद है", X2 "हां": checklist re-asked → next item (MCB). X3 "हाँ सही है": reading dropped → 56.2 confirmed. X4 "नहीं": a no only by accident → a real no |
+| b Part questions got the charger spec | `c5b9014`, `aaf8a87`, `47f52b6` | R7 "controller ka voltage kitna hona chahiye?": §3.1 charger spec → "Controller ka koi cited number mere manual mein nahi hai. Main andaza nahi lagaunga." + step. Covers controller, motor, BMS, battery, spelling and Devanagari variants; only "battery charger" stays a charger question |
+| a1 Charge spellings at intake | `14d4973`, `c95134b` | I1 "charj nhi ho rha", I2 "chaarge nahi le rahi", I3 "स्कूटर चार्ज नहीं हो रहा": out-of-scope → SOP checklist opens. Devanagari and misspelled e-rickshaw stay refused (two `test_c1.py` cases moved from "unclear" to "refused") |
+| d1 Repeat requests | `38c28b8`, `dde8904` | S5, R5, X9 "phir se bolo / repeat karo": "not confirmed" or "Reading samajh nahi aayi" → "Main phir se bolta hoon: " + prompt. K1 "kya bola?" at a read-back: reading dropped → read-back repeated, reading kept. A no, a reading or a question is never a repeat |
+| d2 Out of scope mid-flow | `c1fb8e9`, `a067f09` | X8 "petrol bike ka engine oil kaunsa daalu?": "Reading samajh nahi aayi" → "Ye mere scope se bahar hai. Main sirf EV scooter charging ka kaam karta hoon. Ab wapas job par." + step. Yes/no answers and in-scope lines are never called out of scope |
+| a3 Question words | `bd3332c`, `ac20e11`, `8c05c64` | X5 "charger ka output kitne volt hota hai?": "Reading samajh nahi aayi" → §3.1 + step. I8 "battery kholo, battery kitne volt ki honi chahiye?": out-of-scope → "Controller ya battery abhi mat kholo." + spec withheld until SOP. Devanagari questions understood; a named component (charger, fuse, thermistor/NTC, aux, dc-dc) only gets its own cited spec. Corpus change: keyword lists only |
+| c Spec answer then step | `438af77` | F2 "fuse kitna hona chahiye": bare §3.2 → §3.2 + fuse step. At a read-back a spec question gets the spec + the read-back, reading kept (it used to drop the reading). One `test_1g_spoken.py` selection changed from "equals spec text" to "starts with spec text" |
+
+Phase R still open (none speaks an uncited number or loosens a safety step):
+- **Skipped on purpose:** a4 (any no-word cancels a haan: "haan MCB nikal diya, ab koi current nahi hai" isn't accepted) and d3 (mid-check observations like "connector pe jalne ka nishaan" or "battery khol ke cell voltage check karu?").
+- **A question that starts with a yes word confirms a pending reading:** at a read-back, "kya sahi hai?", "thik hai na? fuse kitna" and "sahi fuse value kitna hona chahiye" confirm 56.2 (also before Phase R). Worth fixing next.
+- **Non-EV vehicles get DS-1 numbers:** "petrol bike ka charger output kitna", "car ka fuse kitna", "petrol bike ka thermistor kitna" get the scooter specs with citations (also before Phase R).
+- **Echo guard swallows some readings:** right after a spec answer, a boundary value from the spec text ("1.0 ohm", "11.0 kilo-ohm") is ignored as an echo; "sahi hai" alone at a read-back is always an echo.
+- **INTAKE dead-end:** "charger ka output kitna hona chahiye" (Roman and now Devanagari) gets "Ye value vehicle class par depend karti hai" and stays at INTAKE; "car ki battery kitne volt" is withheld instead of called out of scope.
+- **Minor:** "हाँ कर दिया ना" counts as a no; "हाँजी" written as one word isn't a yes; "dobara bolo ek baar" is read as 1 volt (known filler bug); "डीसी डीसी" with a space is refused; a question naming two components answers only one; "12 volt aux kitna" at the fuse step reads back "12 ohm" (known digits-in-question bug).
+- **New reply wording** ("Main phir se bolta hoon", the scope line, the part refusal) needs a native speaker's check, like the rest of the Devanagari.
 
 1F review fixes (29 Nov), one commit each, not pushed, suite `440 passed, 3 xfailed`:
 - `3c3790a` N1: in CONFIRM_CLASS, a spec question naming another class (72 V, e-rickshaw, or the other supported class) clears the class, logs `vehicle_class_cleared` and asks the class question again, so a "haan" can no longer confirm the old class. Tests: `backend/tests/test_1f_n1.py`.
