@@ -37,8 +37,13 @@ YES_WORDS = ["haan", "haa", "ha", "han", "yes", "yeah", "ho gaya", "hogaya", "do
              "हाँ", "हां", "सही", "ठीक"]
 NO_WORDS = ["nahi", "nahin", "nhi", "nai", "no", "galat", "not", "abhi nahi", "mat", "नहीं", "ना"]
 OPEN_WORDS = ["open", "ol", "o l", "infinite", "infinity", "no continuity", "continuity nahi", "beep nahi"]
-QUESTION_WORDS = ["kitna", "kitni", "spec", "torque", "tolerance", "value kya", "kya hona", "hona chahiye",
-                  "range", "rating", "how much", "what is"]
+QUESTION_WORDS = ["kitna", "kitni", "kitne", "spec", "torque", "tolerance", "value kya", "kya hona", "hona chahiye",
+                  "honi chahiye", "hone chahiye", "range", "rating", "how much", "what is",
+                  "कितना", "कितनी", "कितने", "होना चाहिए", "होनी चाहिए"]
+# "batao" asks for a spec only when the line also names one ("charger ka output batao", "BMS ka voltage batao"):
+# alone ("batao", "haan batao") it is never a question, and "phir se batao" stays a repeat request.
+# Bare "hota hai" is never a question word: "chhappan dashamlav do volt hota hai" is a reading.
+TELL_WORDS = ["batao", "बताओ"]
 NOTE_WORDS = ["customer note", "note bana", "voice note", "customer", "grahak", "message bana"]
 RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
@@ -438,10 +443,10 @@ class Corpus:
 
     def lookup(self, text: str) -> dict | None:
         """Return the single spec whose keywords match the query, else None (-> refusal)."""
-        t = text.lower()
+        t = unicodedata.normalize("NFC", text.lower())  # हाँ-style variants: ज़ (U+095B) and ज + ़ compare equal
         best, best_score = None, 0
         for spec in self.specs.values():
-            score = sum(len(k) for k in spec["keywords"] if _has_word(t, [k]))
+            score = sum(len(k) for k in spec["keywords"] if _has_word(t, [unicodedata.normalize("NFC", k)]))
             if score > best_score:
                 best, best_score = spec, score
         return best
@@ -537,7 +542,10 @@ class Engine:
         # A message is a reading (not a question) only if it has literal digits or an open-circuit word;
         # spelled-out number words don't count, so "fuse kitna hai, bata do" stays a question.
         looks_like_reading = has_literal_digits(t) or _has_word(t, OPEN_WORDS)
-        if s.state not in ("CONFIRM_READING",) and _has_word(t, QUESTION_WORDS) and not looks_like_reading:
+        nt = unicodedata.normalize("NFC", t)
+        asks = _has_word(nt, QUESTION_WORDS) or (_has_word(nt, TELL_WORDS)
+                                                  and (self.corpus.lookup(t) or self._part_named(t)))
+        if s.state not in ("CONFIRM_READING",) and asks and not looks_like_reading:
             if self._locked(s):
                 return self._locked_reply(s)
             asked_class = self.corpus.detect_class(t)  # "bahattar volt scooter ka charger kitna" names 72 V
@@ -557,6 +565,16 @@ class Engine:
                 s.record("class_refused", heard=text, at="question")
                 return self._reply(s, self._then_prompt(s, CLASS_REFUSAL), self._awaiting(s), refused=True)
             spec = self.corpus.lookup(t)
+            part = self._part_named(t)
+            if s.state == "INTAKE" and spec is None and not part:
+                # "pata nahi kitne din se scooter charge nahi ho raha": a complaint, not a spec question.
+                return self._on_intake(s, t)
+            if s.state == "INTAKE" and part:
+                # Before the SOP checklist a part question is withheld, never "depends on vehicle class" (that
+                # would imply a cited number exists for the part).
+                s.record("spec_withheld", query=text, reason="sop_checklist_not_done", part=part)
+                return self._reply(s, "Controller ya battery abhi mat kholo. " + SPEC_BEFORE_SOP, self._awaiting(s),
+                                   notice="withheld")
             if spec is None:
                 s.record("refusal", query=text)
                 return self._reply(s, self._then_prompt(s, REFUSAL), self._awaiting(s), refused=True)
@@ -575,15 +593,8 @@ class Engine:
                 s.record("spec_withheld", query=text, reason="vehicle_class_not_confirmed")
                 return self._reply(s, "Spec ki value vehicle class confirm hone ke baad hi bataunga. "
                                       + CLASS_QUESTION, self._awaiting(s), notice="withheld")
-            toks = _tokens(t)
-            part = next((_PART_BY_WORD[w] for i, w in enumerate(toks) if w in _PART_BY_WORD
-                         and not (_PART_BY_WORD[w] == "Battery"
-                                  and (toks[i + 1:i + 2] or [""])[0] in ("charger", "चार्जर"))), None)
             if part:
-                s.record("refusal", query=text, reason="part_not_in_corpus", part=part)
-                say = (f"{part} ka koi cited number mere manual mein nahi hai. "
-                       "Main andaza nahi lagaunga.")
-                return self._reply(s, self._then_prompt(s, say), self._awaiting(s), refused=True)
+                return self._part_refusal(s, text, part)
             if spec.get("vehicle_class"):  # class-specific number: only ever the session's own, confirmed class
                 if asked_class and asked_class != s.vehicle_class:  # never the session's number for another class
                     s.record("refusal", query=text, reason="other_vehicle_class")
@@ -780,6 +791,20 @@ class Engine:
         msg = self.tree["diagnoses"][diag]["mechanic"]
         return self._reply(s, prefix + msg + " Customer ke liye note chahiye toh bolo.", "free",
                            citation=citation, diagnosis=diag)
+
+    def _part_refusal(self, s: Session, text: str, part: str) -> dict:
+        s.record("refusal", query=text, reason="part_not_in_corpus", part=part)
+        say = f"{part} ka koi cited number mere manual mein nahi hai. Main andaza nahi lagaunga."
+        return self._reply(s, self._then_prompt(s, say), self._awaiting(s), refused=True)
+
+    @staticmethod
+    def _part_named(t: str) -> str | None:
+        """The no-corpus part a line names ('controller', 'बैटरी'), except a battery word that directly qualifies
+        'charger' ('battery charger ka output' is a charger question)."""
+        toks = _tokens(unicodedata.normalize("NFC", t))
+        return next((_PART_BY_WORD[w] for i, w in enumerate(toks) if w in _PART_BY_WORD
+                     and not (_PART_BY_WORD[w] == "Battery"
+                              and (toks[i + 1:i + 2] or [""])[0] in ("charger", "चार्जर"))), None)
 
     def _locked(self, s: Session) -> bool:
         return s.state == "SAFETY"
