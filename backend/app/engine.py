@@ -604,7 +604,8 @@ class Engine:
         if spec.get("vehicle_class"):
             entry["vehicle_class"] = spec["vehicle_class"]
         s.trace.append(entry)
-        s.record("reading_confirmed", step=step["id"], reading=fmt(value, spec["unit"]), passed=ok)
+        s.record("reading_confirmed", step=step["id"], reading=fmt(value, spec["unit"]), passed=ok,
+                 spec=spec["id"], range=spec["text"], citation=spec["citation"])
         verdict = (f"{fmt(value, spec['unit'])} spec ke andar hai." if ok
                    else f"{fmt(value, spec['unit'])} spec se bahar hai.")
         nxt = step["on_pass"] if ok else step["on_fail"]

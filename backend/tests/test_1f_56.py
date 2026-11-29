@@ -34,3 +34,25 @@ def test_1f_render_scrolls_customer_note_into_view():
     assert re.search(r'\$\(\s*["\']note["\']\s*\)\.scrollIntoView\(', branch), branch
 
 
+# Item 6a
+def test_1f_reading_confirmed_log_carries_spec_range_citation():
+    e = Engine()
+    sid = e.new_session().id
+    lines = ["Yaar, ye 48 volt ka EV scooter charge nahi le raha", *SAFETY, "haan", "56.2 volt", "haan"]
+    for line in lines:
+        e.turn(sid, line)
+    log = e.sessions[sid].log
+    entries = [x for x in log if x.get("kind") == "reading_confirmed"]
+    assert entries, log
+    for x in entries:
+        for key in ("spec", "range", "citation"):
+            assert x.get(key), f"reading_confirmed missing {key}: {x}"
+
+
+# Item 6b
+def test_1f_refresh_log_uses_textcontent_and_shows_details():
+    body = _function_body("refreshLog")
+    assert "innerHTML" not in body
+    assert "textContent" in body
+    assert "citation" in body
+    assert "bound" in body
