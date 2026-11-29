@@ -41,7 +41,7 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-thread-6htb45`; only the cleanup commit `e71242a` is pushed. Suite: `440 passed, 3 xfailed`.
+Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-thread-6htb45`; only the cleanup commit `e71242a` is pushed. Suite: `625 passed, 3 xfailed`.
 
 | Sub-phase | Items | Status |
 |---|---|---|
@@ -51,6 +51,7 @@ Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-t
 | 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | **Built and committed** (`109a4a4`…`b6e226d`). Licence not yet confirmed, so DS-1 is kept |
 | 1E | Browser QA (incl. the 1C customer-note caption and sample player, and the 1D Play path), design review, secrets check, fresh-clone Docker check | **Done** (29 Nov, no commits). Both secrets checks print nothing; a fresh clone with no `.env` starts KEYLESS and `GET /` is 200; 13 QA findings, 1–10 approved for 1F |
 | 1F | Fix 1E QA findings 1–10 (11–13 left alone) | **Built and committed** (`d839fc3`…`35c7cea`). `/review` found 0 critical and 21 informational issues; N1, N6 and N9 fixed (`3c3790a`, `e65c075`, `3656e38`), the other 18 still open; see `docs/REVIEW_1F.md` |
+| 1G | Real Sarvam Hindi voice (Bulbul `bulbul:v4-flash`, speaker setting `SARVAM_SPEAKER`, default `simran_hi_conversation`), Devanagari spoken text, browser fallback | **Built and committed** (`ba976d6`…`2780ddc`). Live call blocked: Sarvam returns HTTP 402 `insufficient_quota_error` (no credits on the account), so the app falls back to browser speech |
 
 1F done (29 Nov), one commit per item in the user's order, each verified green on a clean worktree:
 - `d839fc3` #7: customer notes no longer say untested battery, motor or controller are safe; they say these were not tested and don't need replacing.
@@ -63,6 +64,20 @@ Phase 1 is built in sub-phases (1A–1F). Commits are local on `claude/project-t
 - `1f7ebf4` #8: a refusal ends with the prompt the mechanic is on (step, class question or class read-back).
 - `c37aeaa` #9: a diagnosis reply that starts with the reading is capitalised.
 - `35c7cea` #10: at 375 px the header wraps and pills never split.
+
+1G done (29 Nov), approved by the user; Tester wrote 185 tests first with HTTP mocked, Builder committed, orchestrator checked each commit. Not pushed. Suite `625 passed, 3 xfailed`:
+- `ba976d6` Provider: `sarvam.synthesize()` calls `POST https://api.sarvam.ai/text-to-speech` (stdlib urllib, `api-subscription-key` header, `bulbul:v4-flash`, `hi-IN`, WAV), 3 s timeout, fixed error messages (`Sarvam HTTP {code}`, timeout, network error, bad response, bad audio) that never carry the key. `tests/conftest.py` blocks real network and clears the key for every test.
+- `3e2c422` `/api/health` always has `tts`: `"sarvam"` with a key, `"browser"` without; `/api/tts` returns `audio/wav` or the 200 browser fallback.
+- `46a2934` Every reply carries `say_spoken` (Devanagari, from `backend/data/spoken_hi.json` via `app/spoken.py`; digits never change) next to the Roman `say`; the customer note carries `text_spoken`. The echo guard checks the Devanagari too.
+- `a2c8c6f` Frontend speaks `say_spoken`: Sarvam WAV in SARVAM mode (mic stays closed while it plays), browser speech otherwise or on any failure. Cache suffix `?v=1g`.
+- `2780ddc` README Modes row and a commented `SARVAM_SPEAKER` line in `.env.example` (`SARVAM_API_KEY=` stays empty).
+
+1G still open:
+- **Sarvam credits:** the live call (29 Nov) returned HTTP 402 `insufficient_quota_error`, "No credits available". No audio sample exists yet. Add credits, then rerun one live call.
+- **Not checked in a browser:** Sarvam playback, autoplay rules, earpiece echo with the Sarvam voice.
+- **Keyless voice change:** browser TTS now reads the Devanagari text. With a Hindi voice this sounds better; a browser with no Hindi voice may read nothing (the text is always on screen).
+- **Devanagari wording** needs a native speaker's check (e.g. "key" → "की", cited spec texts transliterated word for word).
+- Fresh-clone check (29 Nov, after 1G): no `.env`, `docker compose up --build` starts KEYLESS, `GET /` 200, `/api/health` `tts: browser`. Both secrets checks print nothing; the real key is not in git history.
 
 1F review fixes (29 Nov), one commit each, not pushed, suite `440 passed, 3 xfailed`:
 - `3c3790a` N1: in CONFIRM_CLASS, a spec question naming another class (72 V, e-rickshaw, or the other supported class) clears the class, logs `vehicle_class_cleared` and asks the class question again, so a "haan" can no longer confirm the old class. Tests: `backend/tests/test_1f_n1.py`.
