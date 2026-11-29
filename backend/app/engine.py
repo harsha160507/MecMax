@@ -715,7 +715,7 @@ class Engine:
                 and self.corpus.detect_class(t, bare_number=True) in (None, s.vehicle_class)):
             s.record("question_at_readback", heard=t, at="confirm_class")
             return self._reply(s, self._class_readback(s), "yes_no")
-        if is_yes(t):
+        if is_yes(t) and not is_question(t):  # a question naming another class takes the reject/switch path
             s.class_confirmed = True
             s.record("vehicle_class_confirmed", vehicle_class=s.vehicle_class)
             return self._start_step(s, self.tree["steps"][0]["id"], prefix=f"Theek hai, {self._class_say(s)}. ")
