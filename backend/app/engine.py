@@ -40,6 +40,8 @@ OPEN_WORDS = ["open", "ol", "o l", "infinite", "infinity", "no continuity", "con
 QUESTION_WORDS = ["kitna", "kitni", "kitne", "spec", "torque", "tolerance", "value kya", "kya hona", "hona chahiye",
                   "honi chahiye", "hone chahiye", "range", "rating", "how much", "what is",
                   "कितना", "कितनी", "कितने", "होना चाहिए", "होनी चाहिए"]
+# QUESTION_WORDS that are nouns, not asks: "haan range mein hai" names a spec word but asks nothing.
+SPEC_NOUNS = ["spec", "torque", "tolerance", "range", "rating"]
 # Interrogatives: with QUESTION_WORDS or a "?", a line is a question and never a yes ("kya sahi hai?").
 INTERROGATIVE_WORDS = ["kya", "kyun", "kyon", "kaise", "kaun", "kaunsa", "kaunse", "kahan", "kab",
                        "क्या", "क्यों", "कैसे", "कौन", "कौनसा", "कहाँ", "कहां", "कब"]
@@ -568,6 +570,12 @@ class Engine:
                                                   and (self.corpus.lookup(t) or self._part_named(t)))
         # At a reading read-back a real question gets its answer and then the read-back again (pending kept);
         # a line starting with haan/nahi is the read-back handler's.
+        # "haan range mein hai" at a read-back: a spec noun only (no "?", interrogative or ask word), no corpus
+        # match and no part. Not a yes, but not a spec question either: the handler re-asks the read-back.
+        if (asks and s.state in ("CONFIRM_CLASS", "CONFIRM_READING") and first in YES_WORDS and "?" not in nt
+                and not _has_word(nt, [w for w in QUESTION_WORDS if w not in SPEC_NOUNS] + INTERROGATIVE_WORDS)
+                and self.corpus.lookup(t) is None and not self._part_named(t)):
+            asks = False
         if asks and not looks_like_reading and not (s.state == "CONFIRM_READING" and answers):
             if self._locked(s):
                 return self._locked_reply(s)
@@ -701,7 +709,10 @@ class Engine:
 
     def _on_confirm_class(self, s: Session, t: str) -> dict:
         """Read-back of the class, like readings: only 'haan' starts the class-specific steps."""
-        if not is_no(t) and is_question(t):  # a question is neither yes nor no: the class stays, read it back again
+        # A question is neither yes nor no: the class stays and is read back again, unless it names another
+        # class ("60 volt hai kya?"), which makes the old read-back unsafe: then the reject/switch path below.
+        if (not is_no(t) and is_question(t)
+                and self.corpus.detect_class(t, bare_number=True) in (None, s.vehicle_class)):
             s.record("question_at_readback", heard=t, at="confirm_class")
             return self._reply(s, self._class_readback(s), "yes_no")
         if is_yes(t):
