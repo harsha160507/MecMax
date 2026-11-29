@@ -41,7 +41,7 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `377 passed, 3 xfailed`.
+Phase 1 is built in sub-phases (1A–1F). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `414 passed, 3 xfailed`.
 
 | Sub-phase | Items | Status |
 |---|---|---|
@@ -49,7 +49,22 @@ Phase 1 is built in sub-phases (1A–1E). Commits are local on `dev`; only the c
 | 1B | C1 vehicle class (48 V and 60 V scooters only), C3 SOP checklist and job log, auto re-listen after one tap (approved), and their fixes | **Built and committed** (`45e6571`…`db900a1`). **5 critical review findings fixed** (`71b6dea`…`66c8535`, tests in `backend/tests/test_review_1b.py`); 8 informational ones still open, see `docs/REVIEW_1B.md` |
 | 1C | C5 customer note (sample `.mp3` needs a teammate's recording), 200-session cap, keyless TestClient test | **Built and committed** (`81c1b3a`…`c178ba2`). Sample `.mp3` still to be recorded by a teammate |
 | 1D | C4 licence check (fallback DS-1), C7 Sarvam stub | **Built and committed** (`109a4a4`…`b6e226d`). Licence not yet confirmed, so DS-1 is kept |
-| 1E | Browser QA (incl. the 1C customer-note caption and sample player, and the 1D Play path), design review, secrets check, fresh-clone Docker check | **Next** |
+| 1E | Browser QA (incl. the 1C customer-note caption and sample player, and the 1D Play path), design review, secrets check, fresh-clone Docker check | **Done** (29 Nov, no commits). Both secrets checks print nothing; a fresh clone with no `.env` starts KEYLESS and `GET /` is 200; 13 QA findings, 1–10 approved for 1F |
+| 1F | Fix 1E QA findings 1–10 (11–13 left alone) | **Built and committed** (`d839fc3`…`35c7cea`). `/review` found 0 critical and 21 informational issues, all still open; see `docs/REVIEW_1F.md` |
+
+1F done (29 Nov), one commit per item in the user's order, each verified green on a clean worktree:
+- `d839fc3` #7: customer notes no longer say untested battery, motor or controller are safe; they say these were not tested and don't need replacing.
+- `4cc55e2` #1: the scripted demo includes "562 volt", which is rejected before the read-back.
+- `55d6930` #2: replies carry `sop_done`; the badge reads "🔒 SOP pending" until the SOP checklist is done.
+- `13e9916` #4: replies carry `notice` (rejected, withheld, refused); an on-screen tag and outline mark them.
+- `d1f5c51` #3: a voice reset hides the previous job's customer note, its `wa.me` link and the sample player.
+- `68a7d2d` #5: the customer note scrolls into view.
+- `5283a80` #6: `reading_confirmed` log entries carry spec, range and citation; the on-screen log is built with `textContent` and shows them.
+- `1f7ebf4` #8: a refusal ends with the prompt the mechanic is on (step, class question or class read-back).
+- `c37aeaa` #9: a diagnosis reply that starts with the reading is capitalised.
+- `35c7cea` #10: at 375 px the header wraps and pills never split.
+
+Before recording the demo: do a hard reload (Ctrl+Shift+R), because a cached old `app.js` hides the 1F changes (REVIEW_1F N6).
 
 1D done (29 Nov), one commit per small item, each with the suite green (agent per commit):
 - `109a4a4` C4 (main session): BharatSkills/NIMI licence **not yet confirmed**. The website policy contradicts itself (its copyright policy needs DGT permission, its terms allow free reuse with acknowledgement) and the NIMI Mechanic Electric Vehicle book reserves all rights. DS-1 is kept; nothing is cited to BharatSkills, NIMI or DGT. Record and sources in `docs/LICENCE_CHECK_C4.md`; `content_licence` note in the corpus and README; `test_c4.py` guards it.
