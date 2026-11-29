@@ -118,8 +118,19 @@ async function refreshLog() {
   const res = await fetch(`/api/session/${sessionId}/log`);
   if (!res.ok) return;
   const { log } = await res.json();
-  $("log").innerHTML = log.filter((e) => e.kind !== "said" && e.kind !== "heard")
-    .map((e) => `<li>${e.t} · ${e.kind}${e.item ? " · " + e.item : ""}${e.step ? " · " + e.step : ""}</li>`).join("");
+  // One row per event: time, kind, then whichever details it carries. Built with textContent only,
+  // because heard/query text is user input.
+  const line = (e) => {
+    const verdict = e.passed === true ? "pass" : e.passed === false ? "fail" : null;
+    const parts = [e.item, e.step, e.reading, verdict, e.range, e.bound && "bound " + e.bound,
+      e.diagnosis, e.query, e.reason].filter(Boolean);
+    return [`${e.t} · ${e.kind}`, ...parts].join(" · ") + (e.citation ? ` (${e.citation})` : "");
+  };
+  $("log").replaceChildren(...log.filter((e) => e.kind !== "said" && e.kind !== "heard").map((e) => {
+    const li = document.createElement("li");
+    li.textContent = line(e);
+    return li;
+  }));
 }
 
 // C3: save the full job log (SOP checklist, readings, citations, refusals) as JSON.
