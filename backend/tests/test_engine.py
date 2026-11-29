@@ -58,7 +58,9 @@ def test_out_of_corpus_spec_is_refused():
     sid = e.new_session().id
     run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY, "haan")  # last "haan" confirms the 48 V class read-back
     r = e.turn(sid, "aftermarket controller ka torque kitna hai?")
-    assert r["refused"] and r["say"] == REFUSAL
+    assert r["refused"] and r["say"].startswith(REFUSAL)
+    # 1F #8: the refusal is followed by the step the mechanic is on (s1 after the class is confirmed).
+    assert r["step_id"] == "s1_charger" and r["say"].rstrip().endswith(e.steps["s1_charger"]["say"])
 
 
 def test_in_corpus_spec_is_cited():
