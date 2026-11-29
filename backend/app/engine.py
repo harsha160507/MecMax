@@ -85,6 +85,10 @@ IN_SCOPE_WORDS = (["scooter", "charger", "charging", "charge", "charj", "chaarj"
                    "thermistor", "port", "harness", "connector", "ev", "स्कूटर", "चार्ज", "चार्जिंग", "चार्जर",
                    "फ्यूज", "फ़्यूज़"]
                   + [w for words in NO_CORPUS_PARTS.values() for w in words])
+# Corpus component words (both scripts). Each is a keyword of its own corpus entry; see Corpus.lookup.
+COMPONENT_WORDS = [unicodedata.normalize("NFC", w) for w in
+                   ["charger", "चार्जर", "fuse", "port fuse", "charging fuse", "फ्यूज", "फ्यूज़", "फ़्यूज़", "फ़्यूज",
+                    "thermistor", "ntc", "थर्मिस्टर", "थर्मीस्टर", "एनटीसी", "aux", "auxiliary", "ऑक्स"]]
 CLASS_QUESTION ="Scooter kitne volt ka hai: 48 volt ya 60 volt?"
 CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
@@ -444,8 +448,13 @@ class Corpus:
     def lookup(self, text: str) -> dict | None:
         """Return the single spec whose keywords match the query, else None (-> refusal)."""
         t = unicodedata.normalize("NFC", text.lower())  # हाँ-style variants: ज़ (U+095B) and ज + ़ compare equal
+        # A named component ("fuse ka voltage", "थर्मिस्टर का आउटपुट") only ever gets its own entry: generic words
+        # (volt, voltage, output) never pull another component's spec.
+        named = {w for w in COMPONENT_WORDS if _has_word(t, [w])}
         best, best_score = None, 0
         for spec in self.specs.values():
+            if named and not named & {unicodedata.normalize("NFC", k.lower()) for k in spec["keywords"]}:
+                continue
             score = sum(len(k) for k in spec["keywords"] if _has_word(t, [unicodedata.normalize("NFC", k)]))
             if score > best_score:
                 best, best_score = spec, score

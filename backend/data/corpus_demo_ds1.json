@@ -44,7 +44,7 @@
     {
       "id": "port_thermistor_kohm",
       "name": "Charging-port thermistor resistance at about 25 °C",
-      "keywords": ["thermistor", "ntc", "temperature sensor", "port sensor"],
+      "keywords": ["thermistor", "ntc", "temperature sensor", "port sensor", "थर्मिस्टर", "थर्मीस्टर", "एनटीसी"],
       "min": 9.0, "max": 11.0, "unit": "kohm",
       "text": "Charging-port NTC thermistor at about 25 °C: 9.0 to 11.0 kilo-ohm, measured across pins T1 and T2.",
       "citation": "DS-1 Manual §3.3, Port thermistor",
@@ -54,7 +54,7 @@
     {
       "id": "aux_12v",
       "name": "Auxiliary 12 V supply",
-      "keywords": ["12v", "12 volt", "aux", "auxiliary", "dc-dc"],
+      "keywords": ["12v", "12 volt", "aux", "auxiliary", "dc-dc", "ऑक्स"],
       "min": 12.0, "max": 14.4, "unit": "V",
       "text": "Auxiliary 12 V rail, key on: 12.0 to 14.4 V.",
       "citation": "DS-1 Manual §2.4, Auxiliary supply",
