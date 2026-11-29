@@ -88,7 +88,8 @@ IN_SCOPE_WORDS = (["scooter", "charger", "charging", "charge", "charj", "chaarj"
 # Corpus component words (both scripts). Each is a keyword of its own corpus entry; see Corpus.lookup.
 COMPONENT_WORDS = [unicodedata.normalize("NFC", w) for w in
                    ["charger", "चार्जर", "fuse", "port fuse", "charging fuse", "फ्यूज", "फ्यूज़", "फ़्यूज़", "फ़्यूज",
-                    "thermistor", "ntc", "थर्मिस्टर", "थर्मीस्टर", "एनटीसी", "aux", "auxiliary", "ऑक्स"]]
+                    "thermistor", "ntc", "थर्मिस्टर", "थर्मीस्टर", "एनटीसी", "aux", "auxiliary", "ऑक्स", "dc-dc", "dc dc",
+                    "dc dc converter", "डीसी-डीसी"]]
 CLASS_QUESTION ="Scooter kitne volt ka hai: 48 volt ya 60 volt?"
 CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
