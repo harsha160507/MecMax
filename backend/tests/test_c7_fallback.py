@@ -249,7 +249,7 @@ def test_api_tts_success_returns_audio(monkeypatch, client):
     monkeypatch.setattr(sarvam, "synthesize", lambda *a, **k: audio)
     r = client.post("/api/tts", json={"text": "namaste"})
     assert r.status_code == 200
-    assert r.headers["content-type"] == "audio/mpeg"
+    assert r.headers["content-type"] == "audio/wav"  # 1G: Sarvam returns WAV
     assert r.content == audio
 
 
@@ -292,8 +292,8 @@ def test_health_sarvam(monkeypatch, client):
     _set_key(monkeypatch, "dummy")
     body = client.get("/api/health").json()
     assert body["speech_mode"] == "SARVAM"
-    assert "tts" not in body
-    assert "not built yet" in body["mode_label"]
+    assert body["tts"] == "sarvam"  # 1G: server TTS is built
+    assert body["mode_label"] == "Sarvam voice on (bulbul:v4-flash), browser fallback"
     assert client.get("/").status_code == 200
 
 

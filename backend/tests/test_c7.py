@@ -70,7 +70,7 @@ def test_api_tts_and_health(monkeypatch):
     assert r.json() == {"fallback": "browser", "provider": "KEYLESS", "reason": "Sarvam key not set"}
 
     monkeypatch.setenv("SARVAM_API_KEY", "dummy")
-    assert "tts" not in client.get("/api/health").json()
+    assert client.get("/api/health").json()["tts"] == "sarvam"  # 1G: health reports server TTS with a key
 
     def boom(*a, **k):
         raise RuntimeError("down")
@@ -81,7 +81,7 @@ def test_api_tts_and_health(monkeypatch):
     seen = []
     monkeypatch.setattr(sarvam, "synthesize", lambda text, lang="hi-IN": seen.append(text) or b"ID3audio")
     r = client.post("/api/tts", json={"text": "a" * 900})
-    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3audio"
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav" and r.content == b"ID3audio"
     assert len(seen[0]) == 500
 
 

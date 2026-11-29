@@ -43,14 +43,14 @@ def test_health_with_key_label(monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "dummy-test-value")
     body = TestClient(app).get("/api/health").json()
     assert body["speech_mode"] == "SARVAM"
-    assert body["mode_label"] == "Sarvam key set, TTS not built yet"
+    assert body["mode_label"] == "Sarvam voice on (bulbul:v4-flash), browser fallback"  # 1G
 
 
 def test_mode_label_reads_env_at_call_time(monkeypatch):
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     assert providers.mode_label() == "KEYLESS mode, Sarvam key not set"
     monkeypatch.setenv("SARVAM_API_KEY", "x")
-    assert providers.mode_label() == "Sarvam key set, TTS not built yet"
+    assert providers.mode_label() == "Sarvam voice on (bulbul:v4-flash), browser fallback"  # 1G
     monkeypatch.setenv("SARVAM_API_KEY", "")  # empty key counts as no key
     assert providers.mode_label() == "KEYLESS mode, Sarvam key not set"
 
