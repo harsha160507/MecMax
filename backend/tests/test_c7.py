@@ -23,10 +23,16 @@ def test_no_key_falls_back_without_calling_provider(monkeypatch, val):
 
 
 def test_key_set_stub_says_not_built(monkeypatch):
+    # 1G: TTS is built now, so a key-set provider failure (network faked, never real) falls back; ASR stays a stub.
+    import urllib.error
+
+    def down(*a, **k):
+        raise urllib.error.URLError("unreachable")
+    monkeypatch.setattr(sarvam.urllib.request, "urlopen", down)
     monkeypatch.setenv("SARVAM_API_KEY", "dummy")
     r = providers.tts_or_fallback("namaste")
     assert r["audio"] is None and r["fallback"] == "browser"
-    assert r["reason"] == "Sarvam TTS not built yet"
+    assert r["reason"] == "Sarvam network error"
     with pytest.raises(sarvam.ProviderUnavailable, match="ASR not built yet"):
         sarvam.transcribe(b"")
 
