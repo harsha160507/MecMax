@@ -92,11 +92,18 @@ def test_provider_unavailable_is_runtime_error():
 # ---------- key set, stub as built ----------
 
 def test_key_set_stub_not_built_never_500(monkeypatch, client):
+    # 1G: TTS is built; with a key and Sarvam failing (HTTP faked, never real) it still never 500s. ASR stays a stub.
+    import io
+    import urllib.error
+
+    def fail(*a, **k):
+        raise urllib.error.HTTPError(sarvam.TTS_URL, 500, "err", {}, io.BytesIO(b"{}"))
+    monkeypatch.setattr(sarvam.urllib.request, "urlopen", fail)
     _set_key(monkeypatch, "dummy")
-    _assert_fallback(providers.tts_or_fallback("namaste"), "not built yet")
-    body = _assert_json_fallback(client.post("/api/tts", json={"text": "namaste"}), "not built yet")
-    assert body["reason"] == "Sarvam TTS not built yet"
-    with pytest.raises(sarvam.ProviderUnavailable, match="not built yet"):
+    _assert_fallback(providers.tts_or_fallback("namaste"), "Sarvam HTTP 500")
+    body = _assert_json_fallback(client.post("/api/tts", json={"text": "namaste"}), "Sarvam HTTP 500")
+    assert body["reason"] == "Sarvam HTTP 500"
+    with pytest.raises(sarvam.ProviderUnavailable, match="Sarvam HTTP 500"):
         sarvam.synthesize("namaste")
     with pytest.raises(sarvam.ProviderUnavailable, match="not built yet"):
         sarvam.transcribe(b"")
@@ -293,16 +300,20 @@ def test_health_sarvam(monkeypatch, client):
 # ---------- static checks: no network in the stub ----------
 
 def test_sarvam_module_makes_no_network_call():
+    # 1G: the only network URL in sarvam.py is TTS_URL, and the only network call is urllib.request.urlopen.
     src = SARVAM_SRC.read_text(encoding="utf-8")
-    urls = re.findall(r"https?://[^\s)\"']+", src)
-    assert set(urls) <= {"https://docs.sarvam.ai"}
     doc = sarvam.__doc__ or ""
-    for u in urls:
-        assert u in doc  # only in the docstring
     code = src.replace(doc, "") if doc else src
-    assert "http://" not in code and "https://" not in code
-    for mod in ("httpx", "requests", "urllib", "aiohttp", "http.client", "socket"):
+    urls = re.findall(r"https?://[^\s)\"']+", code)
+    assert urls == [sarvam.TTS_URL] == ["https://api.sarvam.ai/text-to-speech"]
+    assert set(re.findall(r"https?://[^\s)\"']+", doc)) <= {"https://docs.sarvam.ai"}
+    assert "http://" not in code
+    for mod in ("httpx", "requests", "aiohttp", "http.client", "socket"):
         assert not re.search(rf"^\s*(import|from)\s+{re.escape(mod)}\b", src, re.M), mod
+    assert re.findall(r"\burlopen\(", code) == ["urlopen("]
+    assert "urllib.request.urlopen(" in code
+    for other in ("build_opener", "urlretrieve", "OpenerDirector", ".open("):
+        assert other not in code, other
 
 
 # ---------- static checks: frontend playNote ----------
