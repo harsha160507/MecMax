@@ -454,6 +454,18 @@ class Engine:
             if self._locked(s):
                 return self._locked_reply(s)
             asked_class = self.corpus.detect_class(t)  # "bahattar volt scooter ka charger kitna" names 72 V
+            if s.state == "CONFIRM_CLASS" and asked_class and asked_class != s.vehicle_class:
+                # The question names another class than the one being read back, so the read-back is no longer
+                # safe to confirm with "haan": clear the class and ask it again (never end with the old read-back).
+                s.record("vehicle_class_cleared", vehicle_class=s.vehicle_class, asked_class=asked_class,
+                         heard=text, at="question")
+                s.vehicle_class, s.class_confirmed, s.state = None, False, "ASK_CLASS"
+                if asked_class == "UNSUPPORTED":
+                    s.record("class_refused", heard=text, at="question")
+                    return self._reply(s, self._then_prompt(s, CLASS_REFUSAL), "class", refused=True)
+                s.record("spec_withheld", query=text, reason="vehicle_class_not_confirmed")
+                return self._reply(s, "Pehle vehicle class pakki karni hogi, spec uske baad. " + CLASS_QUESTION,
+                                   "class", notice="withheld")
             if asked_class == "UNSUPPORTED":
                 s.record("class_refused", heard=text, at="question")
                 return self._reply(s, self._then_prompt(s, CLASS_REFUSAL), self._awaiting(s), refused=True)
