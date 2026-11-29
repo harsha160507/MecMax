@@ -238,7 +238,8 @@ def test_refusal_and_rejection_replies_are_marked_and_spoken():
 
 def test_spec_answer_spoken_keeps_every_number():
     _, _, replies = drive(FLOWS["spec_answers"])
-    cited = [r for r in replies if r.get("citation") and r["say"] in {s["text"] for s in CORPUS["specs"]}]
+    # Phase R c: spec answers now end with the current prompt.
+    cited = [r for r in replies if r.get("citation") and any(r["say"].startswith(s["text"]) for s in CORPUS["specs"])]
     assert len(cited) == 4, [r["say"] for r in replies]
     for r in cited:
         assert DIGIT_RUN.findall(r["say"]) == DIGIT_RUN.findall(r["say_spoken"])
