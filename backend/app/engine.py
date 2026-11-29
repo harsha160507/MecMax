@@ -45,7 +45,7 @@ ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
 # A request to hear the current prompt again ("phir se bolo", "kya bola?"): never an answer, never a reading.
 REPEAT_WORDS = ["phir se", "fir se", "phirse", "firse", "dobara bolo", "dubara bolo", "dobara batao", "dubara batao",
                 "ek baar aur", "ek baar phir", "ek bar aur", "ek bar phir", "repeat", "kya bola", "kya kaha",
-                "samjha nahi", "samjha nhi", "samajh nahi aaya", "say again", "again please", "फिर से", "दोबारा बोलो",
+                "samjha nahi", "samjha nhi", "nahi samjha", "samajh nahi aaya", "say again", "again please", "फिर से", "दोबारा बोलो",
                 "दुबारा बोलो", "दोबारा बताओ", "एक बार और", "एक बार फिर", "क्या बोला", "क्या कहा", "समझा नहीं",
                 "रिपीट"]
 REPEAT_LEAD = "Main phir se bolta hoon: "
@@ -142,8 +142,16 @@ def is_repeat_request(text: str) -> bool:
     """'phir se bolo', 'kya bola?', 'repeat karo': a short request to hear the prompt again. Never when the text
     holds a digit (a reading wins: 'reading dobara leta hoon, 56.2 volt') or a yes word ('haan, phir se check kiya')."""
     t = unicodedata.normalize("NFC", (text or "").strip().lower())
-    return (_has_word(t, REPEAT_WORDS) and not has_literal_digits(t) and not is_yes(t)
-            and len(_tokens(t)) <= 6)
+    if not _has_word(t, REPEAT_WORDS) or has_literal_digits(t) or len(_tokens(t)) > 6:
+        return False
+    # Whatever is left once the repeat phrases are gone must not be an answer: a no ("nahi, dobara bolo"), a yes,
+    # an open-circuit reading ("phir se OL"), a spoken number ("phir se das point do volt") or a question.
+    rest = t
+    for w in sorted(REPEAT_WORDS, key=len, reverse=True):
+        rest = re.sub(r"(?<![a-z0-9ऀ-ॣ०-ॿ])" + re.escape(w)
+                      + r"(?![a-z0-9ऀ-ॣ०-ॿ])", " ", rest)
+    return not (is_no(rest) or is_yes(rest) or _has_word(rest, OPEN_WORDS) or _has_word(rest, QUESTION_WORDS)
+                or has_literal_digits(normalize_number_speech(rest)))
 
 
 def _has_word(text: str, words: list[str]) -> bool:
