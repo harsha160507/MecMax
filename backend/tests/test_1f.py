@@ -139,3 +139,66 @@ def test_1f_demo_script_shows_rejected_reading_before_read_back():
     assert s.state == "DIAGNOSED" and s.diagnosis == "port_thermistor_harness"
     assert r.get("customer_note") and r["customer_note"]["text"]
     assert any(k == "refusal" for _, k, _ in kinds), "the aftermarket torque refusal is gone from the demo"
+
+
+# ---------------------------------------------------------------------------
+# Item 2: at INTAKE nothing is unlocked yet (no spec number is given until the
+# SOP checklist is done), so the badge must not say "Unlocked". Every reply
+# carries sop_done; `locked` stays True only in SAFETY.
+# ---------------------------------------------------------------------------
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.main import app  # noqa: E402
+
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+
+
+def _api_turn(client, sid, text):
+    r = client.post("/api/turn", json={"session_id": sid, "text": text})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_1f_sop_done_tracks_the_checklist_through_the_api():
+    client = TestClient(app)
+    first = client.post("/api/session").json()
+    assert first.get("sop_done") is False and first["locked"] is False  # INTAKE: neither locked nor SOP done
+    sid = first["session_id"]
+
+    r = _api_turn(client, sid, "48 volt scooter charge nahi ho raha")
+    assert r["state"] == "SAFETY" and r.get("sop_done") is False and r["locked"] is True
+    r = _api_turn(client, sid, SAFETY[0])  # mid-checklist
+    assert r["state"] == "SAFETY" and r.get("sop_done") is False and r["locked"] is True
+    for line in SAFETY[1:]:
+        r = _api_turn(client, sid, line)
+    assert r.get("sop_done") is True and r["locked"] is False  # all 4 SOP items confirmed
+
+    for line in ("haan", "56.2 volt", "haan", "0.2 ohm", "haan", "open hai", "haan"):
+        r = _api_turn(client, sid, line)
+    assert r.get("diagnosis") == "port_thermistor_harness"
+    assert r["state"] == "DIAGNOSED" and r.get("sop_done") is True and r["locked"] is False
+    r = _api_turn(client, sid, "customer ke liye note bana do")
+    assert r.get("sop_done") is True and r["locked"] is False
+
+    r = _api_turn(client, sid, "naya job")  # voice reset: a new job starts at INTAKE, SOP not done
+    assert r["state"] == "INTAKE" and r.get("sop_done") is False and r["locked"] is False
+
+
+def test_1f_every_engine_reply_carries_sop_done():
+    e = Engine()
+    sid = e.new_session().id
+    lines = ["48 volt scooter charge nahi ho raha", *SAFETY, "haan", "56.2 volt", "haan",
+             "aftermarket controller ka torque kitna hai?", "naya job"]
+    for line in lines:
+        r = e.turn(sid, line)
+        assert isinstance(r.get("sop_done"), bool), (line, r)
+        assert r["sop_done"] == (r["state"] not in ("INTAKE", "SAFETY")), (line, r)
+
+
+def test_1f_frontend_badge_has_sop_pending_state():
+    js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+    css = (FRONTEND_DIR / "style.css").read_text(encoding="utf-8")
+    assert "sop_done" in js
+    assert "SOP pending" in js
+    assert re.search(r"\.pill\.pending\s*\{", css), "style.css has no .pill.pending rule"

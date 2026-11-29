@@ -665,7 +665,7 @@ class Engine:
         if s.state == "AWAIT_READING" and awaiting == "yes_no":
             s.state = "CONFIRM_READING"
         s.record("said", text=say)
-        out = {"session_id": s.id, "say": say, "state": s.state, "locked": self._locked(s),
+        out = {"session_id": s.id, "say": say, "state": s.state, "locked": self._locked(s), "sop_done": self._sop_complete(s),
                "awaiting": awaiting, "step_id": s.step_id, "citation": None, "refused": False}
         out.update(extra)
         return out
