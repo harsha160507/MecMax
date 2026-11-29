@@ -417,7 +417,9 @@ def test_later_unsupported_class_clears_old_class():
                                "e-rickshaw charger output kitna?", "toto ka fuse kitna hona chahiye"])
 def test_unsupported_class_spec_question_refused(q):
     e, sid, r = start(INTAKE_48, *SAFETY, CONFIRM, q)
-    assert r["refused"] and r["say"] == CLASS_REFUSAL and TEXT_48 not in r["say"] and r["citation"] is None
+    assert r["refused"] and TEXT_48 not in r["say"] and r["citation"] is None
+    # 1F #8: the refusal, then the step the mechanic is on, so they know what to do next.
+    assert r["say"].startswith(CLASS_REFUSAL) and r["say"].rstrip().endswith(e.steps["s1_charger"]["say"])
     assert [x["at"] for x in e.sessions[sid].log if x["kind"] == "class_refused"] == ["question"]
     assert r["state"] == "AWAIT_READING"  # the job carries on
 

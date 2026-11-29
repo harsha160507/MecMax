@@ -456,11 +456,11 @@ class Engine:
             asked_class = self.corpus.detect_class(t)  # "bahattar volt scooter ka charger kitna" names 72 V
             if asked_class == "UNSUPPORTED":
                 s.record("class_refused", heard=text, at="question")
-                return self._reply(s, CLASS_REFUSAL, self._awaiting(s), refused=True)
+                return self._reply(s, self._then_prompt(s, CLASS_REFUSAL), self._awaiting(s), refused=True)
             spec = self.corpus.lookup(t)
             if spec is None:
                 s.record("refusal", query=text)
-                return self._reply(s, REFUSAL, self._awaiting(s), refused=True)
+                return self._reply(s, self._then_prompt(s, REFUSAL), self._awaiting(s), refused=True)
             # Every DS-1 number is for a supported scooter, so none is spoken before the class is confirmed,
             # including the class-independent fuse/thermistor/aux values (never for an e-rickshaw).
             if s.state == "CONFIRM_CLASS":
@@ -479,12 +479,12 @@ class Engine:
             if spec.get("vehicle_class"):  # class-specific number: only ever the session's own, confirmed class
                 if asked_class and asked_class != s.vehicle_class:  # never the session's number for another class
                     s.record("refusal", query=text, reason="other_vehicle_class")
-                    return self._reply(s, f"Is job mein {self._class_say(s)} hai. Dusri class ka spec main is job "
-                                          f"mein nahi bataunga.", self._awaiting(s), refused=True)
+                    say = f"Is job mein {self._class_say(s)} hai. Dusri class ka spec main is job mein nahi bataunga."
+                    return self._reply(s, self._then_prompt(s, say), self._awaiting(s), refused=True)
                 spec = self.corpus.for_class(spec["group"], s.vehicle_class)
                 if spec is None:
                     s.record("refusal", query=text)
-                    return self._reply(s, REFUSAL, self._awaiting(s), refused=True)
+                    return self._reply(s, self._then_prompt(s, REFUSAL), self._awaiting(s), refused=True)
             return self._reply(s, spec["text"], self._awaiting(s), citation=spec["citation"])
 
         handler = getattr(self, f"_on_{s.state.lower()}")
@@ -641,6 +641,20 @@ class Engine:
 
     def _class_readback(self, s: Session) -> str:
         return f"Aapne {self._class_say(s)} bola. Sahi hai?"
+
+    def _current_prompt(self, s: Session) -> str:
+        """The prompt the mechanic is on now, repeated after a refusal so the job carries on."""
+        if s.state == "AWAIT_READING":
+            return self.steps[s.step_id]["say"]
+        if s.state == "ASK_CLASS":
+            return CLASS_QUESTION
+        if s.state == "CONFIRM_CLASS":
+            return self._class_readback(s)
+        return ""
+
+    def _then_prompt(self, s: Session, say: str) -> str:
+        prompt = self._current_prompt(s)
+        return say if not prompt or say.rstrip().endswith(prompt) else f"{say} {prompt}"
 
     def _diagnose(self, s: Session, diag: str, prefix: str = "", citation: str | None = None) -> dict:
         s.state, s.diagnosis = "DIAGNOSED", diag
