@@ -1,7 +1,8 @@
 {
   "id": "ev_not_charging",
   "title": "EV scooter not charging",
-  "intake_keywords": ["charge", "charging", "charger", "chaarj", "battery charge", "charge nahi"],
+  "intake_keywords": ["charge", "charging", "charger", "chaarj", "battery charge", "charge nahi",
+                      "charj", "chaarge", "चार्ज", "चार्जिंग", "चार्जर"],
   "high_voltage": true,
   "safety_checklist": [
     {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?"},
