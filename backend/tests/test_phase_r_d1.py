@@ -173,3 +173,85 @@ def test_guard_naya_job_resets():
     e, s = drive(CR1)
     r = e.turn(s.id, "naya job")
     assert r["say"] == "Theek hai, naya job shuru. Problem batao." and r["state"] == "INTAKE"
+
+
+# ---- Reviewer false positives after 38c28b8: a repeat word next to an answer is the answer ----
+S2 = S1 + ["56.2 volt", "haan"]                  # fuse step
+FLOWS = {"SAF2": SAF2, "S1": S1, "S2": S2, "CR1": CR1, "SOP": SOP}
+
+
+def outcome(flow, text):
+    e, s = drive(FLOWS[flow])
+    n = len(e.sessions[s.id].log)
+    r = e.turn(s.id, text)
+    x = e.sessions[s.id]
+    kinds = [k["kind"] for k in x.log[n:] if k["kind"] not in ("heard", "said", "repeat_requested")]
+    return (r["say"], r["state"], r["step_id"], r["citation"], x.pending_value, x.vehicle_class, x.safety_index,
+            kinds), e, s
+
+
+def assert_same_as(flow, text, plain):
+    got, _, _ = outcome(flow, text)
+    want, _, _ = outcome(flow, plain)
+    assert got == want, f"{text!r} -> {got[0]!r}, expected as {plain!r} -> {want[0]!r}"
+
+
+@pytest.mark.parametrize("text", ["phir se OL aa raha hai", "phir se open aa raha", "fir se open",
+                                  "phir se beep nahi", "kya kaha? open hai"])
+def test_p1_open_reading_after_repeat_word(text):  # P1, fuse step
+    got, _, _ = outcome("S2", text)
+    assert got[0] == "Aapne open circuit bola. Sahi hai?", got[0]
+    assert got[1] == "CONFIRM_READING" and got[4] == float("inf")
+
+
+@pytest.mark.parametrize("text,plain", [("phir se chhappan dashamlav do volt", "chhappan dashamlav do volt"),
+                                        ("phir se das point do volt", "das point do volt")])
+def test_p2_number_words_after_repeat_word(text, plain):  # P2, charger step
+    want = {"chhappan dashamlav do volt": READBACK, "das point do volt": "Aapne 10.2 volt bola. Sahi hai?"}[plain]
+    got, _, _ = outcome("S1", text)
+    assert got[0] == want, got[0]
+    assert_same_as("S1", text, plain)
+
+
+@pytest.mark.parametrize("text", ["nahi, dobara bolo", "galat, phir se leta hoon"])
+def test_p3_no_at_reading_readback_rejects(text):  # P3, most important: a "nahi" must never keep the reading
+    got, e, s = outcome("CR1", text)
+    assert got[0] == "Theek hai, reading dobara bolo." and got[4] is None, got[0]
+    r = e.turn(s.id, "haan")
+    assert not e.sessions[s.id].trace and r["step_id"] == "s1_charger", r["say"]
+    assert not any(x["kind"] == "reading_confirmed" for x in e.sessions[s.id].log)
+
+
+@pytest.mark.parametrize("text,plain", [("nahi, phir se", "nahi"),
+                                        ("phir se nahi, saath volt hai", "nahi, saath volt hai")])
+def test_p3_no_at_class_readback(text, plain):
+    assert_same_as("SOP", text, plain)
+
+
+def test_p3_class_saath_volt_reads_back_60():
+    got, _, _ = outcome("SOP", "phir se nahi, saath volt hai")
+    assert got[0] == "Aapne 60 volt scooter bola. Sahi hai?", got[0]
+
+
+def test_p4_phir_se_nahi_at_checklist():
+    got, _, _ = outcome("SAF2", "phir se nahi")
+    assert got[0].startswith("Jab tak ye confirm nahi hota") and "safety_not_confirmed" in got[7], got[0]
+    assert_same_as("SAF2", "phir se nahi", "nahi")
+
+
+def test_p5_question_after_repeat_word():
+    got, _, _ = outcome("S1", "kya bola? charger ka output kitna")
+    assert got[3] == "DS-1 Manual §3.1, Charger output check" and "54.0 to 58.8 V DC" in got[0], got[0]
+    assert_same_as("S1", "kya bola? charger ka output kitna", "charger ka output kitna")
+
+
+# guard: "samjha nahi" is not a no answer, it asks for a repeat
+@pytest.mark.parametrize("text", ["samjha nahi, phir se", "nahi samjha, phir se bolo"])
+@pytest.mark.parametrize("flow", ["SAF2", "S1", "SOP", "CR1"])
+def test_guard_samjha_nahi_still_repeats(flow, text):
+    e, s = drive(FLOWS[flow])
+    prompt = {"SAF2": checklist_prompt(e, 1), "S1": e.steps["s1_charger"]["say"],
+              "SOP": e._class_readback(e.sessions[s.id]), "CR1": READBACK}[flow]
+    before = take(e, s)
+    r = e.turn(s.id, text)
+    assert_repeated(e, s, before, r, prompt)
