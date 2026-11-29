@@ -145,3 +145,50 @@ def test_guard_aux_question(q):
     r = e.turn(s.id, q)
     assert r["citation"] == "DS-1 Manual §2.4, Auxiliary supply"
     assert "12.0 to 14.4 V" in r["say"]
+
+
+# ---- Reviewer leaks after c5b9014 --------------------------------------------
+def part_refusal(part):
+    return f"{part} ka koi cited number mere manual mein nahi hai. Main andaza nahi lagaunga."
+
+
+LEAKS = [
+    ("battery ka fuse kitna hona chahiye", "Battery"),          # was §3.2
+    ("motor ka thermistor resistance kitna", "Motor"),          # was §3.3
+    ("controller ka charger output kitna", "Controller"),       # was §3.1
+    ("controller ka plug voltage kitna", "Controller"),         # was §3.1
+    ("contoller ka voltage kitna hai", "Controller"),
+    ("controler ka voltage kitna", "Controller"),
+    ("batri ka voltage kitna hai", "Battery"),
+    ("baittery ka voltage kitna hai", "Battery"),
+    ("battary ka voltage kitna", "Battery"),
+    ("batteries ka voltage kitna", "Battery"),
+    ("motar ka voltage kitna", "Motor"),
+    ("कंट्रोलर ka voltage kitna", "Controller"),  # mixed script
+]
+
+
+@pytest.mark.parametrize("q,part", LEAKS)
+def test_reviewer_leak_part_refused_at_charger_step(q, part):
+    e, s = drive(S1)
+    r = e.turn(s.id, q)
+    assert r["say"].startswith(part_refusal(part)), r["say"]
+    assert_no_cited_number(e, s, r, "s1_charger")
+
+
+def test_guard_battery_charger_is_a_charger_question():
+    e, s = drive(S1)
+    r = e.turn(s.id, "battery charger ka output kitna hai")
+    assert r["citation"] == "DS-1 Manual §3.1, Charger output check" and "54.0 to 58.8 V DC" in r["say"]
+
+
+def test_guard_thermistor_question_gets_33():
+    e, s = drive(S3)
+    r = e.turn(s.id, "thermistor kitna hona chahiye")
+    assert r["citation"] == "DS-1 Manual §3.3, Port thermistor" and "9.0 to 11.0 kilo-ohm" in r["say"]
+
+
+def test_guard_aux_short_question():
+    e, s = drive(S1)
+    r = e.turn(s.id, "aux kitna hona chahiye")
+    assert r["citation"] == "DS-1 Manual §2.4, Auxiliary supply" and "12.0 to 14.4 V" in r["say"]
