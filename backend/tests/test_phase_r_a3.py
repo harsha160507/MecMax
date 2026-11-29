@@ -195,3 +195,66 @@ def test_guard_safety_checklist_wins(q):
     assert r["state"] == "SAFETY" and sess.safety_index == 0
     assert r["say"].endswith(e.tree["safety_checklist"][0]["say"])
     assert_no_number(e, r)
+
+
+# ---- Reviewer leak after bd3332c: a named corpus component never gets another component's spec ---------------
+CIT_33 = "DS-1 Manual §3.3, Port thermistor"
+CIT_24 = "DS-1 Manual §2.4, Auxiliary supply"
+CHARGER_IDS = ("charger_output_v_48", "charger_output_v_60")
+
+
+def assert_not_charger_spec(e, r):
+    for sid in CHARGER_IDS:
+        spec = e.corpus.specs[sid]
+        assert r["citation"] != spec["citation"], f"charger spec for another component: {r['say']!r}"
+        assert spec["text"] not in r["say"], r["say"]
+        for n in re.findall(r"\d+\.\d+", spec["text"]):
+            assert n not in r["say"], f"charger number {n} in {r['say']!r}"
+
+
+@pytest.mark.parametrize("steps, step_id, q, citation", [
+    (S3, "s3_thermistor", "थर्मिस्टर का वोल्टेज कितना", CIT_33),
+    (S3, "s3_thermistor", "थर्मिस्टर का आउटपुट बताओ", CIT_33),
+    (S3, "s3_thermistor", "थर्मिस्टर कितना होना चाहिए", CIT_33),
+    (S2, "s2_fuse", "फ्यूज़ का वोल्टेज कितना", CIT_32),
+    (S2, "s2_fuse", "fuse ka voltage kitna", CIT_32),
+])
+def test_named_component_gets_its_own_spec(steps, step_id, q, citation):
+    e, s, r = reply(steps, q)
+    assert_not_charger_spec(e, r)
+    spec = next(x for x in e.corpus.specs.values() if x["citation"] == citation)
+    assert_spec_then_step(e, s, r, step_id, citation, spec["text"])
+
+
+def test_devanagari_thermistor_same_as_roman():
+    e, s, r = reply(S3, "थर्मिस्टर कितना होना चाहिए")
+    _, _, known = reply(S3, "thermistor kitna hona chahiye")
+    assert known["citation"] == CIT_33 and r["say"] == known["say"] and r["citation"] == known["citation"]
+
+
+@pytest.mark.parametrize("steps, q, citation", [
+    (S3, "thermistor ka voltage kitna", CIT_33),
+    (S3, "NTC ka output batao", CIT_33),
+    (S3, "थर्मिस्टर का वोल्टेज कितना होना चाहिए", CIT_33),
+    (S1, "थर्मिस्टर का वोल्टेज कितना", CIT_33),
+    (S2, "फ्यूज का वोल्टेज कितना होना चाहिए", CIT_32),
+    (S1, "fuse ka output kitna hona chahiye", CIT_32),
+    (S1, "aux ka voltage kitna hona chahiye", CIT_24),
+])
+def test_named_component_never_gets_charger_spec(steps, q, citation):
+    """Its own cited spec, or a refusal; never the §3.1 charger spec."""
+    e, s, r = reply(steps, q)
+    assert_not_charger_spec(e, r)
+    assert r["citation"] == citation or (r["refused"] and r["citation"] is None), r["say"]
+
+
+@pytest.mark.parametrize("steps, q", [
+    (S1, "charger ka voltage kitna"),
+    (S1, "चार्जर का आउटपुट कितना होना चाहिए"),
+    (S1, "battery charger ka output kitna hona chahiye"),
+    (S2, "charger ka voltage kitna"),
+    (S3, "चार्जर का आउटपुट कितना होना चाहिए"),
+])
+def test_guard_charger_question_still_gets_31(steps, q):
+    e, s, r = reply(steps, q)
+    assert r["citation"] == CIT_31 and "54.0 to 58.8 V DC" in r["say"], r["say"]
