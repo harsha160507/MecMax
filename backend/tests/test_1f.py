@@ -272,3 +272,74 @@ def test_1f_frontend_shows_notice_tag():
         assert label in js, label
     assert re.search(r"#say\.rejected\s*[{,]", css), "style.css has no #say.rejected rule"
     assert re.search(r"\.tag\s*[{,]", css), "style.css has no .tag rule"
+
+
+# ---------------------------------------------------------------------------
+# Item 3: after a voice reset ("naya job") the previous job's customer note,
+# wa.me link and sample player must not stay on screen.
+# ---------------------------------------------------------------------------
+
+
+def _js_function_body(js: str, name: str) -> str | None:
+    """Body of `function name(...) { ... }`, brace-matched, skipping strings and comments."""
+    m = re.search(r"(?:async\s+)?function\s+" + re.escape(name) + r"\s*\([^)]*\)\s*\{", js)
+    if not m:
+        return None
+    i, depth, start = m.end(), 1, m.end()
+    while i < len(js) and depth:
+        c = js[i]
+        if c in "\"'`":
+            j = i + 1
+            while j < len(js) and js[j] != c:
+                j += 2 if js[j] == "\\" else 1
+            i = j + 1
+            continue
+        if js.startswith("//", i):
+            i = js.find("\n", i)
+            i = len(js) if i < 0 else i
+            continue
+        if js.startswith("/*", i):
+            i = js.find("*/", i) + 2
+            continue
+        depth += {"{": 1, "}": -1}.get(c, 0)
+        i += 1
+    return js[start:i - 1]
+
+
+def _render_code() -> str:
+    """render()'s body plus the bodies of any app.js functions it calls (a clearNote() helper counts)."""
+    js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+    body = _js_function_body(js, "render")
+    assert body is not None, "render() not found in frontend/app.js"
+    parts = [body]
+    for called in set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", body)) - {"render", "$"}:
+        extra = _js_function_body(js, called)
+        if extra:
+            parts.append(extra)
+    return "\n".join(parts)
+
+
+def _el(id_: str) -> str:
+    return r"""\$\(\s*["']""" + id_ + r"""["']\s*\)"""
+
+
+def test_1f_render_clears_old_note_on_reset():
+    code = _render_code()
+    assert re.search(r"""["']INTAKE["']""", code), "render() never checks for state INTAKE"
+    assert re.search(_el("note") + r"\.hidden\s*=\s*true", code), "render() never hides #note"
+    assert re.search(_el("noteText") + r"""\.textContent\s*=\s*(["']{2}|``)""", code), "render() never clears #noteText"
+    assert re.search(_el("wa") + r"""(\.removeAttribute\(\s*["']href["']\s*\)|\.href\s*=\s*["']{2})""", code), \
+        "render() never clears the wa.me link"
+    assert re.search(_el("sample") + r"\.hidden\s*=\s*true", code), "render() never hides #sample on reset"
+    assert re.search(_el("sampleAudio") + r"""\.removeAttribute\(\s*["']src["']\s*\)""", code)
+
+
+def test_1f_reset_after_diagnosis_reply_has_no_customer_note():
+    e = Engine()
+    sid = e.new_session().id
+    run(e, sid, "48 volt scooter charge nahi ho raha", *SAFETY, "haan", "56.2 volt", "haan", "0.2 ohm", "haan")
+    r = run(e, sid, "open hai", "haan")
+    assert r["diagnosis"] == "port_thermistor_harness"
+    assert e.turn(sid, "customer ke liye note bana do").get("customer_note")
+    r = e.turn(sid, "naya job")
+    assert r["state"] == "INTAKE" and not r.get("customer_note")
