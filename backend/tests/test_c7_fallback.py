@@ -316,25 +316,28 @@ def test_sarvam_module_makes_no_network_call():
         assert other not in code, other
 
 
-# ---------- static checks: frontend playNote ----------
+# ---------- static checks: frontend server audio (1G: speakReply, shared by every reply and the note's Play) ----------
 
 def _play_note_body():
     js = APP_JS.read_text(encoding="utf-8")
-    m = re.search(r"async function playNote\(\)\s*\{(.*?)\n\}", js, re.S)
-    assert m, "playNote not found"
+    m = re.search(r"async function speakReply\(text\)\s*\{(.*?)\n\}", js, re.S)
+    assert m, "speakReply not found"
     return js, m.group(1)
 
 
 def test_frontend_tts_only_in_sarvam_branch():
     js, body = _play_note_body()
-    # /api/tts appears only inside playNote.
+    # /api/tts appears only inside the shared server-audio function.
     assert js.count("/api/tts") == body.count("/api/tts") == 1
-    guard = re.search(r'if\s*\(\s*speechMode\s*!==\s*"SARVAM"\s*\)\s*return\s+speak\(text\);', body)
+    guard = re.search(r'if\s*\(\s*ttsMode\s*!==\s*"sarvam"[^\n]*?\)\s*return\s+speak\(text\);', body)
     assert guard, "missing early SARVAM guard"
     assert guard.start() < body.index("/api/tts")
-    # speechMode only becomes SARVAM from the health response.
-    assert re.search(r'speechMode\s*=\s*h\.speech_mode\s*===\s*"SARVAM"\s*\?\s*"SARVAM"\s*:\s*"KEYLESS"', js)
-    assert re.search(r'let\s+speechMode\s*=\s*"KEYLESS"', js)
+    # ttsMode only becomes "sarvam" from the health response.
+    assert re.search(r'ttsMode\s*=\s*h\.tts\s*===\s*"sarvam"\s*\?\s*"sarvam"\s*:\s*"browser"', js)
+    assert re.search(r'let\s+ttsMode\s*=\s*"browser"', js)
+    # The note's Play goes through the same guarded function.
+    play = re.search(r"async function playNote\(\)\s*\{(.*?)\n\}", js, re.S)
+    assert play and "speakReply(" in play.group(1) and "/api/tts" not in play.group(1)
 
 
 def test_frontend_every_failure_path_speaks():
@@ -344,9 +347,11 @@ def test_frontend_every_failure_path_speaks():
                      r'return\s+speak\(text\);', body)
     # The fetch and play sit in a try whose catch speaks.
     t = body.index("try {")
-    assert t < body.index("fetch(") < body.index("catch")
-    assert body.index("audio.play()") < body.index("catch")
+    assert t < body.index("fetch(") < body.rindex("catch {")
+    assert body.index("audio.play()") < body.rindex("catch {")
     assert re.search(r"catch\s*(\(\w*\))?\s*\{\s*return\s+speak\(text\);\s*\}", body)
-    # Every return in playNote returns speak(text).
+    # A rejected play() (e.g. autoplay blocked) also speaks.
+    assert re.search(r"audio\.play\(\)\.catch\(", body) and re.search(r"if\s*\(\s*failed\s*\)\s*return\s+speak\(text\);", body)
+    # Every return in the function returns speak(text).
     returns = re.findall(r"return\b([^;]*);", body)
     assert returns and all(r.strip() == "speak(text)" for r in returns)
