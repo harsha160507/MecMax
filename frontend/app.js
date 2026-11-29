@@ -65,6 +65,12 @@ function render(r) {
     $("sample").hidden = !sample;
     $("sampleLabel").textContent = sample ? r.customer_note.sample_label : "";
     if (sample) $("sampleAudio").src = sample; else $("sampleAudio").removeAttribute("src");
+  } else if (r.state === "INTAKE") {  // voice reset ("naya job"): drop the old job's note and share link
+    $("note").hidden = true;
+    $("noteText").textContent = "";
+    $("wa").removeAttribute("href");
+    $("sample").hidden = true;
+    $("sampleAudio").removeAttribute("src");
   }
   refreshLog();
 }
