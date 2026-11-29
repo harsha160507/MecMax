@@ -40,6 +40,9 @@ OPEN_WORDS = ["open", "ol", "o l", "infinite", "infinity", "no continuity", "con
 QUESTION_WORDS = ["kitna", "kitni", "kitne", "spec", "torque", "tolerance", "value kya", "kya hona", "hona chahiye",
                   "honi chahiye", "hone chahiye", "range", "rating", "how much", "what is",
                   "कितना", "कितनी", "कितने", "होना चाहिए", "होनी चाहिए"]
+# Interrogatives: with QUESTION_WORDS or a "?", a line is a question and never a yes ("kya sahi hai?").
+INTERROGATIVE_WORDS = ["kya", "kyun", "kyon", "kaise", "kaun", "kaunsa", "kaunse", "kahan", "kab",
+                       "क्या", "क्यों", "कैसे", "कौन", "कौनसा", "कहाँ", "कहां", "कब"]
 # "batao" asks for a spec only when the line also names one ("charger ka output batao", "BMS ka voltage batao"):
 # alone ("batao", "haan batao") it is never a question, and "phir se batao" stays a repeat request.
 # Bare "hota hai" is never a question word: "chhappan dashamlav do volt hota hai" is a reading.
@@ -201,6 +204,12 @@ def is_no(text: str) -> bool:
 
 def is_yes(text: str) -> bool:
     return not is_no(text) and _has_word(text, YES_WORDS)
+
+
+def is_question(text: str) -> bool:
+    """A '?' or a question word: never a yes to a read-back or a checklist item."""
+    nt = unicodedata.normalize("NFC", text.lower())
+    return "?" in nt or _has_word(nt, QUESTION_WORDS) or _has_word(nt, INTERROGATIVE_WORDS)
 
 
 def _load_number_words() -> tuple[dict[str, int], set[str], set[str], set[str]]:
@@ -538,7 +547,9 @@ class Engine:
         # A read-back answer that starts with yes/no ("nahi, petrol nahi") is the handler's to decide, and so is
         # a class answer with a no word ("electric hai, petrol nahi").
         first = (_tokens(unicodedata.normalize("NFC", t)) or [""])[0]
-        answers = ((s.state in ("CONFIRM_CLASS", "CONFIRM_READING") and (first in YES_WORDS or first in NO_WORDS))
+        # A question that starts with a yes word ("thik hai na? fuse kitna") is not an answer.
+        answers = ((s.state in ("CONFIRM_CLASS", "CONFIRM_READING")
+                    and ((first in YES_WORDS and not is_question(t)) or first in NO_WORDS))
                    or (s.state == "ASK_CLASS" and is_no(t)))
         if s.state in OUT_OF_SCOPE_STATES and not answers and is_out_of_scope(t):
             s.record("out_of_scope", heard=text)
@@ -654,7 +665,7 @@ class Engine:
     def _on_safety(self, s: Session, t: str) -> dict:
         checklist = self.tree["safety_checklist"]
         item = checklist[s.safety_index]
-        if not is_yes(t):
+        if not is_yes(t) or is_question(t):  # "kya key off hai?" is a question, not a confirmation
             s.record("safety_not_confirmed", item=item["id"])
             return self._reply(s, "Jab tak ye confirm nahi hota, main aage ke steps nahi bataunga. " + item["say"],
                                "yes_no")
@@ -690,6 +701,9 @@ class Engine:
 
     def _on_confirm_class(self, s: Session, t: str) -> dict:
         """Read-back of the class, like readings: only 'haan' starts the class-specific steps."""
+        if not is_no(t) and is_question(t):  # a question is neither yes nor no: the class stays, read it back again
+            s.record("question_at_readback", heard=t, at="confirm_class")
+            return self._reply(s, self._class_readback(s), "yes_no")
         if is_yes(t):
             s.class_confirmed = True
             s.record("vehicle_class_confirmed", vehicle_class=s.vehicle_class)
@@ -724,6 +738,9 @@ class Engine:
     def _on_confirm_reading(self, s: Session, t: str) -> dict:
         step = self.steps[s.step_id]
         spec = self._step_spec(s, step)
+        if not is_no(t) and is_question(t):  # a question is neither yes nor no: the reading stays pending
+            s.record("question_at_readback", heard=t, at="confirm_reading")
+            return self._reply(s, self._repeat_prompt(s), "yes_no")
         if not is_yes(t):
             s.pending_value = None
             s.state = "AWAIT_READING"
