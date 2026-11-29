@@ -42,6 +42,14 @@ QUESTION_WORDS = ["kitna", "kitni", "spec", "torque", "tolerance", "value kya", 
 NOTE_WORDS = ["customer note", "note bana", "voice note", "customer", "grahak", "message bana"]
 RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
+# A request to hear the current prompt again ("phir se bolo", "kya bola?"): never an answer, never a reading.
+REPEAT_WORDS = ["phir se", "fir se", "phirse", "firse", "dobara bolo", "dubara bolo", "dobara batao", "dubara batao",
+                "ek baar aur", "ek baar phir", "ek bar aur", "ek bar phir", "repeat", "kya bola", "kya kaha",
+                "samjha nahi", "samjha nhi", "samajh nahi aaya", "say again", "again please", "फिर से", "दोबारा बोलो",
+                "दुबारा बोलो", "दोबारा बताओ", "एक बार और", "एक बार फिर", "क्या बोला", "क्या कहा", "समझा नहीं",
+                "रिपीट"]
+REPEAT_LEAD = "Main phir se bolta hoon: "
+REPEAT_STATES = {"SAFETY", "ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
 MAX_PREVIOUS_JOBS = 5
 MAX_HEARD_CHARS = 500  # one spoken turn; longer text is cut before it is parsed or logged
 ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
@@ -128,6 +136,14 @@ def is_reset_command(text: str) -> bool:
     word ("charger restart karke 56.2 volt aaya")."""
     t = (text or "").strip().lower()
     return _has_word(t, RESET_WORDS) and not has_literal_digits(t) and len(_tokens(t)) <= 4
+
+
+def is_repeat_request(text: str) -> bool:
+    """'phir se bolo', 'kya bola?', 'repeat karo': a short request to hear the prompt again. Never when the text
+    holds a digit (a reading wins: 'reading dobara leta hoon, 56.2 volt') or a yes word ('haan, phir se check kiya')."""
+    t = unicodedata.normalize("NFC", (text or "").strip().lower())
+    return (_has_word(t, REPEAT_WORDS) and not has_literal_digits(t) and not is_yes(t)
+            and len(_tokens(t)) <= 6)
 
 
 def _has_word(text: str, words: list[str]) -> bool:
@@ -466,6 +482,12 @@ class Engine:
             self.sessions.move_to_end(session_id)  # replacing a key keeps its old slot
             return self._reply(fresh, "Theek hai, naya job shuru. Problem batao.", "free")
 
+        # "phir se bolo": re-say the prompt the mechanic is on. Nothing is confirmed, rejected or cleared, and a
+        # pending reading or class read-back stays pending; the SOP checklist stays where it was.
+        if s.state in REPEAT_STATES and is_repeat_request(t):
+            s.record("repeat_requested", heard=text)
+            return self._reply(s, REPEAT_LEAD + self._repeat_prompt(s), self._awaiting(s))
+
         if s.state == "DIAGNOSED" and _has_word(t, NOTE_WORDS):
             return self._reply(s, "Customer ke liye note taiyaar hai.", "free",
                                customer_note=self.customer_note(s))
@@ -697,6 +719,15 @@ class Engine:
         if s.state == "CONFIRM_CLASS":
             return self._class_readback(s)
         return ""
+
+    def _repeat_prompt(self, s: Session) -> str:
+        """The exact prompt to re-say on a repeat request, including the checklist item and reading read-back."""
+        if s.state == "SAFETY":
+            return self.tree["safety_checklist"][s.safety_index]["say"]
+        if s.state == "CONFIRM_READING":
+            unit = self._step_spec(s, self.steps[s.step_id])["unit"]
+            return f"Aapne {fmt(s.pending_value, unit)} bola. Sahi hai?"
+        return self._current_prompt(s)
 
     def _then_prompt(self, s: Session, say: str) -> str:
         prompt = self._current_prompt(s)
