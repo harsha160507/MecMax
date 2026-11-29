@@ -50,8 +50,8 @@ REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi 
 SPEC_BEFORE_SOP = ("Spec ki value main SOP safety checklist ke baad hi bataunga. "
                    "Pehle problem batao: kya scooter charge nahi ho raha?")
 # Parts with no DS-1 corpus entry (with common ASR spellings): a spec question naming one is always refused,
-# whatever corpus keyword it also holds ("battery ka fuse", "controller ka charger output"), except when the
-# part word directly qualifies "charger" ("battery charger ka output" is a charger question).
+# whatever corpus keyword it also holds ("battery ka fuse", "controller ka charger output"), except when a
+# battery word directly qualifies "charger" ("battery charger ka output" is a charger question).
 NO_CORPUS_PARTS = {
     "Controller": ["controller", "contoller", "controler", "कंट्रोलर"],
     "Battery": ["battery", "batri", "baittery", "battary", "batteries", "बैटरी"],
@@ -513,7 +513,8 @@ class Engine:
                                       + CLASS_QUESTION, self._awaiting(s), notice="withheld")
             toks = _tokens(t)
             part = next((_PART_BY_WORD[w] for i, w in enumerate(toks) if w in _PART_BY_WORD
-                         and (toks[i + 1:i + 2] or [""])[0] not in ("charger", "चार्जर")), None)
+                         and not (_PART_BY_WORD[w] == "Battery"
+                                  and (toks[i + 1:i + 2] or [""])[0] in ("charger", "चार्जर"))), None)
             if part:
                 s.record("refusal", query=text, reason="part_not_in_corpus", part=part)
                 say = (f"{part} ka koi cited number mere manual mein nahi hai. "

@@ -192,3 +192,25 @@ def test_guard_aux_short_question():
     e, s = drive(S1)
     r = e.turn(s.id, "aux kitna hona chahiye")
     assert r["citation"] == "DS-1 Manual §2.4, Auxiliary supply" and "12.0 to 14.4 V" in r["say"]
+
+
+# ---- "part before charger" is a charger phrase only for battery words (after aaf8a87) ----
+@pytest.mark.parametrize("q,part", [
+    ("controller charger output kitna", "Controller"),
+    ("bms charger voltage kitna", "BMS"),
+    ("contoller charger ka voltage kitna", "Controller"),
+    ("motor charger ka voltage kitna", "Motor"),
+])
+def test_non_battery_part_before_charger_refused(q, part):
+    e, s = drive(S1)
+    r = e.turn(s.id, q)
+    assert r["say"].startswith(part_refusal(part)), r["say"]
+    assert_no_cited_number(e, s, r, "s1_charger")
+
+
+@pytest.mark.parametrize("q", ["battery charger ka output kitna hai", "batri charger ka output kitna",
+                               "बैटरी चार्जर ka output kitna"])
+def test_guard_battery_charger_phrase_gets_31(q):
+    e, s = drive(S1)
+    r = e.turn(s.id, q)
+    assert r["citation"] == "DS-1 Manual §3.1, Charger output check" and "54.0 to 58.8 V DC" in r["say"], r["say"]
