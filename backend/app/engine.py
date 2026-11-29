@@ -608,6 +608,7 @@ class Engine:
                  spec=spec["id"], range=spec["text"], citation=spec["citation"])
         verdict = (f"{fmt(value, spec['unit'])} spec ke andar hai." if ok
                    else f"{fmt(value, spec['unit'])} spec se bahar hai.")
+        verdict = verdict[:1].upper() + verdict[1:]  # "open circuit ..." starts the reply; fmt() stays lowercase
         nxt = step["on_pass"] if ok else step["on_fail"]
         if isinstance(nxt, dict):
             return self._diagnose(s, nxt["diagnosis"], prefix=verdict + " ", citation=spec["citation"])
