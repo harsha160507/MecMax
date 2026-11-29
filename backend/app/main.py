@@ -28,18 +28,17 @@ class TtsRequest(BaseModel):
 @app.get("/api/health")
 def health():
     mode = speech_mode()
-    body = {"ok": True, "speech_mode": mode, "mode_label": mode_label(), "corpus": engine.corpus.document}
-    if mode == "KEYLESS":
-        body["tts"] = "browser"
-    return body
+    # "tts" tells the frontend whether to try server audio; health never calls Sarvam itself.
+    return {"ok": True, "speech_mode": mode, "mode_label": mode_label(), "corpus": engine.corpus.document,
+            "tts": "sarvam" if mode == "SARVAM" else "browser"}
 
 
 @app.post("/api/tts")
 def tts(body: TtsRequest):
-    """Server TTS for the customer note. Any provider error or timeout gives a 200 browser fallback."""
+    """Server TTS (Sarvam WAV) for every spoken reply. Any provider error or timeout gives a 200 browser fallback."""
     r = tts_or_fallback(body.text[:MAX_HEARD_CHARS])
     if r.get("audio"):
-        return Response(content=r["audio"], media_type="audio/mpeg")
+        return Response(content=r["audio"], media_type="audio/wav")
     return {"fallback": "browser", "provider": "KEYLESS", "reason": r.get("reason", "provider unavailable")}
 
 

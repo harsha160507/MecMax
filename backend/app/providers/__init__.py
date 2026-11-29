@@ -3,8 +3,8 @@
 Mode is chosen at startup:
   * KEYLESS (default): no server-side speech. The browser does ASR (Web Speech API, hi-IN) and TTS
     (speechSynthesis). This is what `docker-compose up` gives judges, with no keys needed.
-  * SARVAM: enabled only when SARVAM_API_KEY is set. Server-side TTS via Sarvam (see sarvam.py,
-    a stub today). Any error or a timeout falls back to browser speech (tts_or_fallback).
+  * SARVAM: enabled only when SARVAM_API_KEY is set. Server-side TTS via Sarvam Bulbul (see sarvam.py);
+    ASR stays in the browser. Any error or a timeout falls back to browser speech (tts_or_fallback).
 """
 import concurrent.futures
 
@@ -21,9 +21,9 @@ def speech_mode() -> str:
 
 
 def mode_label() -> str:
-    """Honest status text for the UI badge. Sarvam TTS is not built yet (BUILD_PLAN C7)."""
+    """Honest status text for the UI badge."""
     if speech_mode() == "SARVAM":
-        return "Sarvam key set, TTS not built yet"
+        return f"Sarvam voice on ({sarvam.TTS_MODEL}), browser fallback"
     return "KEYLESS mode, Sarvam key not set"
 
 
