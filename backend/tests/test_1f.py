@@ -98,3 +98,44 @@ def test_1f_thermistor_flow_end_to_end_note_does_not_overclaim():
     assert not re.search(r"\bsafe\b", text, re.IGNORECASE)
     assert "wiring" in text.lower()  # still names the actual fault
     assert len(r["customer_note"]["trace"]) == 3
+
+
+# ---------------------------------------------------------------------------
+# Item 1: the scripted demo must show "impossible reading rejected" before the
+# first read-back, and still reach the thermistor diagnosis, the refusal and
+# the customer note.
+# ---------------------------------------------------------------------------
+
+from pathlib import Path  # noqa: E402
+
+APP_JS = Path(__file__).resolve().parents[2] / "frontend" / "app.js"
+
+
+def demo_script_lines() -> list[str]:
+    js = APP_JS.read_text(encoding="utf-8")
+    m = re.search(r"const\s+DEMO_SCRIPT\s*=\s*\[(.*?)\];", js, re.DOTALL)
+    assert m, "DEMO_SCRIPT array literal not found in frontend/app.js"
+    body = re.sub(r"//[^\n]*", "", m.group(1))  # drop // comments (they may contain quotes)
+    lines = [json.loads(f'"{s}"') for s in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
+    assert lines, "DEMO_SCRIPT is empty"
+    return lines
+
+
+def test_1f_demo_script_lines_are_non_empty():
+    lines = demo_script_lines()
+    assert all(line.strip() for line in lines), lines
+
+
+def test_1f_demo_script_shows_rejected_reading_before_read_back():
+    e = Engine()
+    sid = e.new_session().id
+    r = run(e, sid, *demo_script_lines())
+    s = e.sessions[sid]
+    kinds = [(i, x["kind"], x.get("step")) for i, x in enumerate(s.log)]
+    rejected = [i for i, k, step in kinds if k == "reading_rejected" and step == "s1_charger"]
+    confirmed = [i for i, k, step in kinds if k == "reading_confirmed" and step == "s1_charger"]
+    assert rejected, "demo never shows an impossible s1_charger reading being rejected"
+    assert confirmed and rejected[0] < confirmed[0], "the rejection must come before the first s1_charger read-back"
+    assert s.state == "DIAGNOSED" and s.diagnosis == "port_thermistor_harness"
+    assert r.get("customer_note") and r["customer_note"]["text"]
+    assert any(k == "refusal" for _, k, _ in kinds), "the aftermarket torque refusal is gone from the demo"
