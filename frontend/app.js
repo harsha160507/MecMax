@@ -1,8 +1,12 @@
-// Keyless voice loop: browser ASR (Web Speech API) + browser TTS (speechSynthesis).
+// Voice loop: browser ASR (Web Speech API). Replies are spoken with Sarvam's Hindi voice when the server has a key
+// (/api/health tts === "sarvam"), else with browser TTS (speechSynthesis); any Sarvam failure falls back to the browser.
 // A text box is always available as a fallback (Firefox, no mic, very noisy room).
 const $ = (id) => document.getElementById(id);
 let sessionId = null;
-let speechMode = "KEYLESS"; // from /api/health; only SARVAM tries server TTS for the customer note
+let ttsMode = "browser"; // from /api/health; only "sarvam" asks the server for audio
+let serverAudio = null;  // the Sarvam clip playing now (the mic stays closed while it plays)
+let noteSpoken = "";     // the customer note in Devanagari, for Play
+const AUDIO_CAP_MS = 30000; // a clip that never fires onended still releases the loop
 
 const DEMO_SCRIPT = [
   "Yaar, ye 48 volt ka EV scooter charge nahi le raha, controller khol ke dekhu kya?",
@@ -40,6 +44,50 @@ function speak(text) {
   });
 }
 
+// Speak one reply: Sarvam audio in SARVAM mode, resolving only when playback ends (or errors, or the cap);
+// a non-audio reply, an HTTP or network error, or a blocked play() speaks with the browser instead.
+// In KEYLESS mode no server TTS request is made.
+async function speakReply(text) {
+  text = text || "";
+  if (ttsMode !== "sarvam" || !text.trim()) return speak(text);
+  try {
+    const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }) });
+    if (!res.ok || !(res.headers.get("content-type") || "").startsWith("audio/")) return speak(text);
+    const url = URL.createObjectURL(await res.blob());
+    stopAudio();
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    const audio = new Audio(url);
+    serverAudio = audio;
+    let failed = false;
+    await new Promise((resolve) => {
+      let done = false;
+      let cap = null;
+      const finish = () => {
+        if (!done) {
+          done = true;
+          clearTimeout(cap);
+          URL.revokeObjectURL(url);
+          if (serverAudio === audio) serverAudio = null;
+          resolve();
+        }
+      };
+      audio.onended = audio.onerror = audio.onpause = finish;  // stopAudio() pauses, which also resolves
+      cap = setTimeout(() => { audio.pause(); finish(); }, AUDIO_CAP_MS);
+      audio.play().catch(() => { failed = true; finish(); });  // e.g. autoplay blocked
+    });
+    if (failed) return speak(text);
+  } catch {
+    return speak(text);
+  }
+}
+
+function stopAudio() {
+  const a = serverAudio;
+  serverAudio = null;
+  if (a) a.pause();
+}
+
 const NOTICE_LABELS = { rejected: "⚠ Reading rejected", withheld: "🔒 Spec withheld", refused: "✋ Refused" };
 
 function render(r) {
@@ -60,6 +108,7 @@ function render(r) {
     $("note").hidden = false;
     $("noteText").textContent = r.customer_note.text;
     $("wa").href = "https://wa.me/?text=" + encodeURIComponent(r.customer_note.text);
+    noteSpoken = r.customer_note.text_spoken || r.customer_note.text;
     // C5: an optional labelled sample recording, only when the server found the file (no broken player).
     const sample = r.customer_note.sample_audio;
     $("sample").hidden = !sample;
@@ -69,6 +118,7 @@ function render(r) {
   } else if (r.state === "INTAKE") {  // voice reset ("naya job"): drop the old job's note and share link
     $("note").hidden = true;
     $("noteText").textContent = "";
+    noteSpoken = "";
     $("wa").removeAttribute("href");
     $("sample").hidden = true;
     $("sampleAudio").removeAttribute("src");
@@ -84,6 +134,7 @@ async function api(path, body) {
 }
 
 async function start() {
+  stopAudio();
   const r = await api("/api/session");
   sessionId = r.session_id;
   $("download").disabled = !sessionId;
@@ -98,7 +149,7 @@ async function loadMode() {
     if (!res.ok) throw new Error(res.status);
     const h = await res.json();
     $("mode").textContent = h.mode_label || "mode unknown";
-    speechMode = h.speech_mode === "SARVAM" ? "SARVAM" : "KEYLESS";
+    ttsMode = h.tts === "sarvam" ? "sarvam" : "browser";
   } catch {
     $("mode").textContent = "mode unknown";
   }
@@ -109,7 +160,7 @@ async function send(text) {
   $("heard").textContent = "🗣️ " + text;
   const r = await api("/api/turn", { session_id: sessionId, text });
   render(r);
-  await speak(r.say);
+  await speakReply(r.say_spoken || r.say);  // the screen shows Roman `say`; the voice reads Devanagari
   return r;
 }
 
@@ -167,8 +218,8 @@ const MIC_DELAY_MS = 300; // pause after Mecmax stops speaking before the mic op
 
 function listen() {
   if (!rec || !listening || busy) return;
-  // Never open the mic while TTS is speaking; try again shortly (speak() is capped, so this ends).
-  if ("speechSynthesis" in window && speechSynthesis.speaking) { setTimeout(listen, MIC_DELAY_MS); return; }
+  // Never open the mic while Sarvam audio or browser TTS is playing; try again shortly (both are capped, so this ends).
+  if (serverAudio || ("speechSynthesis" in window && speechSynthesis.speaking)) { setTimeout(listen, MIC_DELAY_MS); return; }
   gotResult = false;
   try { rec.start(); } catch (err) {
     if (err.name !== "InvalidStateError") stopListening("Mic error: " + err.name + ". Tap to talk, or use the text box.");
@@ -177,6 +228,7 @@ function listen() {
 
 function stopListening(note) {
   listening = false;
+  stopAudio();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   try { rec.abort(); } catch {}
   setTalk(false);
@@ -222,6 +274,7 @@ if (SR) {
 $("talk").onclick = () => {
   if (!rec) return;
   if (listening) return stopListening("Mic band.");
+  stopAudio();
   speechSynthesis.cancel();
   listening = true;
   silentTurns = 0;
@@ -236,26 +289,14 @@ $("typed").onsubmit = (e) => {
 };
 $("reset").onclick = start;
 $("download").onclick = downloadLog;
-// C7: in SARVAM mode try server audio first; a JSON fallback, HTTP error or network error uses browser speech.
-// In KEYLESS mode no extra request is made.
+// Play reads the note's Devanagari text_spoken (Sarvam voice in SARVAM mode, browser speech otherwise).
 async function playNote() {
-  const text = $("noteText").textContent;
-  if (speechMode !== "SARVAM") return speak(text);
-  try {
-    const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }) });
-    if (!res.ok || !(res.headers.get("content-type") || "").startsWith("audio/")) return speak(text);
-    const url = URL.createObjectURL(await res.blob());
-    const audio = new Audio(url);
-    audio.onended = audio.onerror = () => URL.revokeObjectURL(url);
-    await audio.play();
-  } catch {
-    return speak(text);
-  }
+  return speakReply(noteSpoken || $("noteText").textContent);
 }
 $("play").onclick = playNote;
 $("demo").onclick = async () => {
   if (listening) stopListening("Mic band (scripted demo).");
+  stopAudio();
   try {
     await start();
     for (const line of DEMO_SCRIPT) { await send(line); await new Promise((r) => setTimeout(r, 400)); }
