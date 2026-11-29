@@ -165,11 +165,19 @@ def test_unsupported_intake_variants_refused_after_safety(intake):
     assert r["state"] == "ASK_CLASS" and r["refused"]
 
 
-@pytest.mark.parametrize("answer", ["", "   ", "haan", "sixty", "48-volt", "erikshaw", "ई-रिक्शा", "1e400"])
+@pytest.mark.parametrize("answer", ["", "   ", "haan", "sixty", "48-volt", "1e400"])
 def test_unclear_answer_reasks_without_refusing_or_guessing(answer):
     e, sid = at_ask_class()
     r = e.turn(sid, answer)
     assert r["state"] == "ASK_CLASS" and not r["refused"] and CLASS_QUESTION in r["say"]
+    assert e.sessions[sid].vehicle_class is None
+
+# Phase R a1: these were unrecognised before; e-rickshaws are refused (locked scope).
+@pytest.mark.parametrize("answer", ["erikshaw", "ई-रिक्शा", "e rikshaw", "रिक्शा"])
+def test_erickshaw_spelling_variants_refused_at_ask_class(answer):
+    e, sid = at_ask_class()
+    r = e.turn(sid, answer)
+    assert r["state"] == "ASK_CLASS" and r["refused"] and r["say"] == CLASS_REFUSAL
     assert e.sessions[sid].vehicle_class is None
 
 

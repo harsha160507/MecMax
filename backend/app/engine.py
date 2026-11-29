@@ -62,7 +62,8 @@ _PART_BY_WORD = {w: label for label, words in NO_CORPUS_PARTS.items() for w in w
 CLASS_QUESTION ="Scooter kitne volt ka hai: 48 volt ya 60 volt?"
 CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
-UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "auto", "toto"]
+UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "e-rikshaw", "erikshaw", "e rikshaw",
+                           "rikshaw", "ई-रिक्शा", "ई रिक्शा", "रिक्शा", "auto", "toto"]
 # "Don't know" is only a class answer when Mecmax asked for the class ("pata nahi kyun charge nahi ho raha" is not).
 DONT_KNOW_WORDS = ["pata nahi", "nahi pata", "maloom nahi", "pata nhi"]
 # Words that make "<n> volt" at intake describe the vehicle rather than a meter reading.

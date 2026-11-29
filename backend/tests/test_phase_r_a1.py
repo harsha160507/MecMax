@@ -72,3 +72,32 @@ def test_guard_72v_erickshaw_checklist_then_class_refusal():
         e.turn(s.id, t)
     r = e.turn(s.id, "haan")
     assert r["refused"] and r["say"].endswith(CLASS_REFUSAL) and r["state"] == "ASK_CLASS"
+
+
+# ---- e-rickshaw (any script) stays refused after the checklist (gap after 14d4973) ----
+def after_checklist(text):
+    e, s, r = first_turn(text)
+    assert r["state"] == "SAFETY" and r["locked"], f"{text!r}: checklist not opened: {r['say']!r}"
+    for t in ["haan", "haan", "haan"]:
+        e.turn(s.id, t)
+    return e, s, e.turn(s.id, "haan")
+
+
+@pytest.mark.parametrize("text", [
+    "ई-रिक्शा चार्ज नहीं हो रहा", "ई रिक्शा चार्ज नहीं हो रहा", "रिक्शा चार्ज नहीं हो रहा",
+    "e rikshaw charj nahi ho raha", "erickshaw charge nahi ho raha", "toto charge nahi ho raha",
+])
+def test_erickshaw_variant_gets_class_refusal(text):
+    _, _, ref = after_checklist("72 volt e-rickshaw charge nahi ho raha")
+    e, s, r = after_checklist(text)
+    assert r["say"] == ref["say"], f"{text!r} -> {r['say']!r}"
+    assert r["refused"] and r["state"] == "ASK_CLASS" and r["say"].endswith(CLASS_REFUSAL)
+    assert e.sessions[s.id].vehicle_class is None
+
+
+def test_devanagari_erickshaw_correction_like_roman():
+    _, sr, ref = after_checklist("e-rickshaw nahi, 48 volt scooter charge nahi ho raha")
+    e, s, r = after_checklist("ई-रिक्शा नहीं, 48 वोल्ट स्कूटर चार्ज नहीं हो रहा")
+    for k in KEYS:
+        assert r[k] == ref[k], f"{k} = {r[k]!r}, expected {ref[k]!r}"
+    assert e.sessions[s.id].vehicle_class == "48V" and not r["refused"]
