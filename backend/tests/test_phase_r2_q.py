@@ -178,3 +178,38 @@ def test_spec_question_at_readback_still_answered_and_kept():
     assert r["say"] == f"{fuse['text']} {RB['CR1']}", r["say"]
     assert e.sessions[s.id].pending_value == 56.2 and r["state"] == "CONFIRM_READING"
     assert not kinds(e, s, "reading_confirmed")
+
+
+# ---- 5. Review follow-up --------------------------------------------------------------------------------------
+def test_question_naming_other_class_switches_class_readback():
+    e, s = drive(SOP)
+    sess = e.sessions[s.id]
+    r = e.turn(s.id, "60 volt hai kya?")
+    assert not sess.class_confirmed and not kinds(e, s, "vehicle_class_confirmed"), r["say"]
+    assert sess.state == "CONFIRM_CLASS" and sess.vehicle_class != "48V" and "60 volt" in r["say"], r["say"]
+    assert r["say"].endswith("Sahi hai?") and not r["say"].endswith(CLASS_RB), r["say"]
+
+
+def test_question_naming_unsupported_class_refuses():
+    e, s = drive(SOP)
+    sess = e.sessions[s.id]
+    r = e.turn(s.id, "72 volt hai kya?")
+    assert not sess.class_confirmed and not kinds(e, s, "vehicle_class_confirmed"), r["say"]
+    assert sess.state == "ASK_CLASS" and sess.vehicle_class is None and r["refused"], r["say"]
+
+
+@pytest.mark.parametrize("q", ["haan range mein hai", "haan spec ke andar hai", "haan rating sahi hai"])
+def test_yes_led_spec_noun_reasks_readback(q):
+    e, s = drive(CR1)
+    sess = e.sessions[s.id]
+    r = e.turn(s.id, q)
+    assert not kinds(e, s, "reading_confirmed"), r["say"]
+    assert not r["refused"] and r["say"] == RB["CR1"], r["say"]
+    assert sess.state == "CONFIRM_READING" and sess.pending_value == 56.2
+
+
+def test_yes_led_real_spec_question_still_refused():
+    e, s = drive(CR1)
+    r = e.turn(s.id, "haan, aftermarket controller ka torque kitna?")
+    assert r["refused"] and r["say"].endswith(RB["CR1"]), r["say"]
+    assert not kinds(e, s, "reading_confirmed") and e.sessions[s.id].pending_value == 56.2
