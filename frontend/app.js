@@ -217,12 +217,14 @@ let micStarted = false;  // onstart / onaudiostart fired for the current rec.sta
 let startWatch = null;   // watchdog timer: the mic never started
 let lastHeard = "";      // last line heard, kept on screen next to the "Mic on" status
 let recRunning = false;  // rec.start() succeeded and its onend has not fired yet
+let permPrompt = false;  // Chrome's mic permission prompt is open: no start watchdog until it is answered
 let ownAbort = false;    // stopListening() aborted a running rec: its late "aborted" + end are ours, not a failure
 const SERVER_ERROR = "Server error. Tap to talk ya New job.";
 const MIC_ON = "🎙️ Mic on. Boliye…";
 const NO_SPEECH = "Kuch sunai nahi diya. Mic ke paas bolo. (Check the selected mic in Chrome settings.)";
 const NO_SPEECH_STOP = "Kuch sunai nahi diya. Mic band. Tap to talk. (Check the selected mic in Chrome settings.)";
 const MIC_ABORTED = "Mic ruk gaya (aborted; another app or tab may have taken the mic). Tap to talk, or use the text box.";
+const MIC_PROMPT = "Chrome is asking for mic permission: click Allow.";
 const MIC_NO_START = "Mic start nahi hua. Check Chrome's mic device and internet, or use the text box.";
 // SpeechRecognition error codes -> what the mechanic sees in #heard (never a silent failure).
 const MIC_ERRORS = {
@@ -286,14 +288,30 @@ function listen() {
 
 function armStartWatch() {
   clearTimeout(startWatch);
+  startWatch = null;
+  if (permPrompt) return; // the user may take a while to click Allow; that is not a dead mic
   startWatch = setTimeout(() => {
     startWatch = null;
     if (listening && !micStarted) stopListening(MIC_NO_START, true);
   }, MIC_START_TIMEOUT_MS);
 }
 
+// At tap: if Chrome will show its mic permission prompt, drop the start watchdog and say what to click.
+// No Permissions API (or no "microphone" name in it): keep the 4 s watchdog.
+async function checkMicPrompt() {
+  try {
+    const p = await navigator.permissions.query({ name: "microphone" });
+    if (p.state !== "prompt" || !listening || micStarted) return;
+    permPrompt = true;
+    clearTimeout(startWatch);
+    startWatch = null;
+    showHeard(MIC_PROMPT);
+  } catch {}
+}
+
 function stopListening(note, isError) {
   listening = false;
+  permPrompt = false;
   ttsWaitSince = 0;
   micStarted = false;
   clearTimeout(startWatch);
@@ -321,6 +339,7 @@ if (SR) {
     startWatch = null;
     if (micStarted || !listening) return;
     micStarted = true;
+    permPrompt = false;
     // Keep the last silent-turn hint (or the last heard line) on screen next to the status.
     const before = silentTurns ? NO_SPEECH : lastHeard ? "🗣️ " + lastHeard : "";
     showHeard((before ? before + "  ·  " : "") + MIC_ON);
@@ -381,6 +400,7 @@ $("talk").onclick = () => {
   silentTurns = 0;
   setTalk(true);
   listen();
+  checkMicPrompt();
 };
 $("typed").onsubmit = (e) => {
   e.preventDefault();

@@ -107,6 +107,13 @@ async function boot(opts = {}) {
     stop() { this.abort(); }
   }
   if (opts.sr !== false) ctx.webkitSpeechRecognition = FakeRec;
+  // opts.perm: the Permissions API's microphone state ("prompt", "granted", "denied"), "throws", or absent.
+  if (opts.perm) {
+    ctx.navigator = { permissions: { query: async ({ name }) => {
+      if (opts.perm === "throws" || name !== "microphone") throw new TypeError("bad permission name");
+      return { state: opts.perm };
+    } } };
+  }
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(APP, ctx, { filename: "app.js" });
@@ -341,6 +348,28 @@ const scenarios = {
     const at8s = h.state();
     await h.advance(6000);
     return { at8s, at14s: h.state() };
+  },
+  async perm_prompt_open_long() {
+    const h = await boot({ perm: "prompt" });
+    await h.tap();
+    const atTap = h.state();
+    await h.advance(6000); // the user takes 6 s to click Allow
+    const at6s = h.state();
+    await h.fire("start");
+    await h.fire("audiostart");
+    return { atTap, at6s, allowed: h.state() };
+  },
+  async perm_granted_keeps_watchdog() {
+    const h = await boot({ perm: "granted" });
+    await h.tap();
+    await h.advance(4500);
+    return result(h);
+  },
+  async perm_query_throws_keeps_watchdog() {
+    const h = await boot({ perm: "throws" });
+    await h.tap();
+    await h.advance(4500);
+    return result(h);
   },
 };
 
