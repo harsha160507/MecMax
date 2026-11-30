@@ -157,6 +157,7 @@ async function loadMode() {
 
 async function send(text) {
   if (!text.trim()) return;
+  lastHeard = text;
   $("heard").textContent = "🗣️ " + text;
   const r = await api("/api/turn", { session_id: sessionId, text });
   render(r);
@@ -207,38 +208,74 @@ let listening = false; // the one-tap listening session is on
 let busy = false;      // a heard line is being sent and spoken; don't reopen the mic yet
 let silentTurns = 0;
 let gotResult = false;  // did the current mic turn hear anything?
+let turnCounted = false; // this mic turn was already counted as silent (no-speech error), so onend skips it
+let micStarted = false;  // onstart / onaudiostart fired for the current rec.start()
+let startWatch = null;   // watchdog timer: the mic never started
+let lastHeard = "";      // last line heard, kept on screen next to the "Mic on" status
 const SERVER_ERROR = "Server error. Tap to talk ya New job.";
+const MIC_ON = "🎙️ Mic on. Boliye…";
+const NO_SPEECH = "Kuch sunai nahi diya. Mic ke paas bolo. (Check the selected mic in Chrome settings.)";
+const NO_SPEECH_STOP = "Kuch sunai nahi diya. Mic band. Tap to talk. (Check the selected mic in Chrome settings.)";
+const MIC_ABORTED = "Mic ruk gaya (aborted; another app or tab may have taken the mic). Tap to talk, or use the text box.";
+const MIC_NO_START = "Mic start nahi hua. Check Chrome's mic device and internet, or use the text box.";
 
 function setTalk(on) {
   $("talk").classList.toggle("listening", on);
   $("talk").textContent = on ? "Sun raha hoon… (tap to stop)" : "🎙️ Tap to talk";
 }
 
-const MIC_DELAY_MS = 300; // pause after Mecmax stops speaking before the mic opens
+function showHeard(text) {
+  $("heard").textContent = text;
+}
+
+const MIC_DELAY_MS = 300;          // pause after Mecmax stops speaking before the mic opens
+const MIC_START_TIMEOUT_MS = 4000; // rec.start() with no onstart / onaudiostart by then: stop and say so
 
 function listen() {
   if (!rec || !listening || busy) return;
   // Never open the mic while Sarvam audio or browser TTS is playing; try again shortly (both are capped, so this ends).
   if (serverAudio || ("speechSynthesis" in window && speechSynthesis.speaking)) { setTimeout(listen, MIC_DELAY_MS); return; }
-  gotResult = false;
   try { rec.start(); } catch (err) {
     if (err.name !== "InvalidStateError") stopListening("Mic error: " + err.name + ". Tap to talk, or use the text box.");
-  } // InvalidStateError: already running
+    return; // InvalidStateError: already running (this turn's flags stay as they are)
+  }
+  gotResult = false;
+  turnCounted = false;
+  micStarted = false;
+  clearTimeout(startWatch);
+  startWatch = setTimeout(() => {
+    if (listening && !micStarted) stopListening(MIC_NO_START);
+  }, MIC_START_TIMEOUT_MS);
 }
 
 function stopListening(note) {
   listening = false;
+  clearTimeout(startWatch);
   stopAudio();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   try { rec.abort(); } catch {}
   setTalk(false);
-  if (note) $("heard").textContent = note;
+  if (note) showHeard(note);
+}
+
+// A mic turn that heard nothing. The first shows a hint right away; the second in a row stops the mic.
+function silentTurn() {
+  if (++silentTurns >= 2) return stopListening(NO_SPEECH_STOP);
+  showHeard(NO_SPEECH);
 }
 
 if (SR) {
   rec = new SR();
   rec.lang = "hi-IN";
   rec.interimResults = false;
+  rec.onstart = rec.onaudiostart = () => {
+    clearTimeout(startWatch);
+    if (micStarted || !listening) return;
+    micStarted = true;
+    // Keep the last silent-turn hint (or the last heard line) on screen next to the status.
+    const before = silentTurns ? NO_SPEECH : lastHeard ? "🗣️ " + lastHeard : "";
+    showHeard((before ? before + "  ·  " : "") + MIC_ON);
+  };
   rec.onresult = async (e) => {
     busy = true;
     gotResult = true;
@@ -256,14 +293,19 @@ if (SR) {
     setTimeout(listen, MIC_DELAY_MS);
   };
   rec.onerror = (e) => {
-    if (e.error === "no-speech") return; // counted in onend as a silent turn
+    if (!listening) return; // after our own stopListening (its abort() fires "aborted"): nothing to report
+    if (e.error === "no-speech") { turnCounted = true; return silentTurn(); }
     if (e.error === "not-allowed" || e.error === "service-not-allowed") return stopListening("Mic blocked: " + e.error + ". Use the text box.");
+    if (e.error === "aborted") return stopListening(MIC_ABORTED); // not ours (listening is still on): say so, don't loop
     // Any other error (network, audio-capture, ...) stops the session instead of retrying in a loop.
-    if (e.error !== "no-speech" && e.error !== "aborted") stopListening("Mic error: " + e.error + ". Tap to talk, or use the text box.");
+    stopListening("Mic error: " + e.error + ". Tap to talk, or use the text box.");
   };
   rec.onend = () => {
-    // A turn that heard nothing (with or without a no-speech error) is a silent turn; two in a row stop the mic.
-    if (listening && !busy && !gotResult && ++silentTurns >= 2) return stopListening("Kuch sunai nahi diya. Mic band. Tap to talk.");
+    // A turn that heard nothing (and had no no-speech error, counted already) is a silent turn too.
+    if (listening && !busy && !gotResult && !turnCounted) {
+      silentTurn();
+      if (!listening) return;
+    }
     listen(); // onresult handles the normal path; listen() is a no-op while busy or stopped
   };
 } else {

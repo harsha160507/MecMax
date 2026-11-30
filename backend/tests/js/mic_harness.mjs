@@ -1,0 +1,226 @@
+// T4: runs frontend/app.js under Node with a fake DOM, fake fetch, fake timers, fake speechSynthesis and a
+// fake webkitSpeechRecognition that the scenarios drive by hand (onstart / onerror / onend / onresult).
+// usage: node mic_harness.mjs <path to app.js>   -> prints one JSON object {scenario: result}
+// Used by backend/tests/test_t4_mic.py. No dependencies.
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const APP = readFileSync(process.argv[2], "utf-8");
+const tick = () => new Promise((r) => setImmediate(r));
+const flush = async () => { for (let i = 0; i < 30; i++) await tick(); };
+
+function element(id) {
+  const classes = new Set();
+  const attrs = {};
+  return {
+    id, textContent: "", hidden: false, disabled: false, value: "", href: "", src: "",
+    onclick: null, onsubmit: null,
+    get className() { return [...classes].join(" "); },
+    set className(v) { classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
+    classList: {
+      toggle(c, on) { if (on === undefined) on = !classes.has(c); on ? classes.add(c) : classes.delete(c); return on; },
+      add(...c) { c.forEach((x) => classes.add(x)); },
+      remove(...c) { c.forEach((x) => classes.delete(x)); },
+      contains(c) { return classes.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = v; }, removeAttribute(k) { delete attrs[k]; },
+    scrollIntoView() {}, replaceChildren() {}, click() {},
+  };
+}
+
+// opts: { sr: true|false, speechSynthesis: true|false, secure: true|false }
+async function boot(opts = {}) {
+  const els = {};
+  const timers = [];
+  let now = 1_000_000, nextId = 1;
+  const errors = [];
+  const ctx = {
+    console: { log() {}, warn() {}, error: (...a) => errors.push(a.join(" ")) },
+    document: {
+      getElementById: (id) => (els[id] ||= element(id)),
+      createElement: (t) => element(t),
+    },
+    setTimeout: (fn, ms = 0) => { const id = nextId++; timers.push({ id, at: now + Math.max(0, ms), fn }); return id; },
+    clearTimeout: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+    Date: class extends Date { static now() { return now; } },
+    URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
+    Blob: class {},
+    Audio: class { play() { return Promise.resolve(); } pause() {} },
+    encodeURIComponent, JSON, Promise, Error, Math, Object, Array, String, Number, Boolean, Set, Map,
+    isSecureContext: opts.secure !== false,
+    fetch: async (path) => {
+      const bodies = {
+        "/api/session": { session_id: "s1", say: "Namaste", state: "INTAKE", locked: false, sop_done: false, notice: "none" },
+        "/api/health": { mode_label: "KEYLESS", tts: "browser" },
+        "/api/turn": { say: "Theek hai", say_spoken: "ठीक है", state: "SAFETY", locked: true, sop_done: false, notice: "none" },
+      };
+      const body = bodies[path] || { log: [] };
+      return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => body };
+    },
+  };
+  const tts = {
+    speaking: false, stuck: false, cancels: 0, spoken: [],
+    cancel() { this.cancels++; if (!this.stuck) this.speaking = false; },
+    speak(u) { this.spoken.push(u.text); ctx.setTimeout(() => u.onend && u.onend(), 10); },
+  };
+  if (opts.speechSynthesis !== false) {
+    ctx.speechSynthesis = tts;
+    ctx.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  }
+  const recs = [];
+  class FakeRec {
+    constructor() { this.starts = 0; this.aborts = 0; this.running = false; this.throwOnStart = null; recs.push(this); }
+    start() {
+      if (this.throwOnStart) { const e = new Error(this.throwOnStart.message); e.name = this.throwOnStart.name; throw e; }
+      if (this.running) { const e = new Error("already started"); e.name = "InvalidStateError"; throw e; }
+      this.running = true; this.starts++;
+    }
+    abort() {
+      this.aborts++;
+      if (!this.running) return;
+      this.running = false;
+      // Like Chrome: abort() fires "aborted" then end, asynchronously.
+      ctx.setTimeout(() => { this.onerror && this.onerror({ error: "aborted" }); this.onend && this.onend(); }, 0);
+    }
+    stop() { this.abort(); }
+  }
+  if (opts.sr !== false) ctx.webkitSpeechRecognition = FakeRec;
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(APP, ctx, { filename: "app.js" });
+  await flush();
+
+  const h = {
+    ctx, els, tts, errors,
+    get rec() { return recs[0]; },
+    heard: () => (els.heard ? els.heard.textContent : ""),
+    heardClass: () => (els.heard ? els.heard.className : ""),
+    listening: () => !!els.talk && els.talk.classList.contains("listening"),
+    async tap() { els.talk.onclick && els.talk.onclick(); await flush(); },
+    async fire(type, ev = {}) {
+      const r = recs[0];
+      if (type === "end") r.running = false;
+      const fn = r["on" + type];
+      if (fn) fn.call(r, ev); // not awaited: onresult waits on fake timers (TTS)
+      await flush();
+    },
+    async advance(ms) {
+      const until = now + ms;
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at || a.id - b.id);
+        const t = timers[0];
+        if (!t || t.at > until) break;
+        timers.shift();
+        now = t.at;
+        t.fn();
+        await flush();
+      }
+      now = until;
+    },
+    state() {
+      return { heard: h.heard(), heardClass: h.heardClass(), listening: h.listening(),
+        starts: recs[0] ? recs[0].starts : 0, aborts: recs[0] ? recs[0].aborts : 0,
+        talk: els.talk ? els.talk.textContent : "", talkDisabled: els.talk ? els.talk.disabled : null,
+        cancels: tts.cancels, errors };
+    },
+  };
+  return h;
+}
+
+const result = (h, extra = {}) => ({ ...h.state(), ...extra });
+const scenarios = {
+  async onstart_shows_mic_on() {
+    const h = await boot();
+    await h.tap();
+    const before = h.heard();
+    await h.fire("start");
+    return result(h, { before });
+  },
+  async audiostart_shows_mic_on() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("audiostart");
+    return result(h);
+  },
+  async no_speech_first_turn() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("error", { error: "no-speech" });
+    const afterError = h.state();
+    await h.fire("end");
+    const afterEnd = h.state();
+    await h.fire("start");
+    return { afterError, afterEnd, nextTurn: h.state() };
+  },
+  async two_silent_turns_stop() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("error", { error: "no-speech" });
+    await h.fire("end");
+    await h.fire("start");
+    await h.fire("error", { error: "no-speech" });
+    await h.fire("end");
+    await h.advance(2000);
+    return result(h);
+  },
+  async silent_end_without_error() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("end");
+    return result(h);
+  },
+  async aborted_not_ours() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("error", { error: "aborted" });
+    await h.fire("end");
+    await h.advance(2000);
+    return result(h);
+  },
+  async own_stop_is_quiet() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.tap(); // tap to stop: our own abort() fires "aborted" + end
+    await h.advance(2000);
+    return result(h);
+  },
+  async watchdog_fires() {
+    const h = await boot();
+    await h.tap();
+    await h.advance(3000);
+    const at3s = h.state();
+    await h.advance(1500);
+    return { at3s, at45s: h.state() };
+  },
+  async watchdog_quiet_after_start() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.advance(10000);
+    return result(h);
+  },
+  async result_then_relisten() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("result", { results: [[{ transcript: "haan key off hai" }]] });
+    await h.fire("end"); // Chrome ends the turn right after the result, while the reply is being sent
+    await h.advance(3000); // the reply is spoken (fake TTS ends after 10 ms; speak() polls), then the mic reopens
+    const afterReply = h.state();
+    await h.fire("start");
+    return { afterReply, relistened: h.state() };
+  },
+};
+
+const only = process.argv.slice(3);
+const out = {};
+for (const [name, fn] of Object.entries(scenarios)) {
+  if (only.length && !only.includes(name)) continue;
+  try { out[name] = await fn(); } catch (err) { out[name] = { exception: String(err && err.stack || err) }; }
+}
+process.stdout.write(JSON.stringify(out));
