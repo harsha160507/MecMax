@@ -212,6 +212,8 @@ let turnCounted = false; // this mic turn was already counted as silent (no-spee
 let micStarted = false;  // onstart / onaudiostart fired for the current rec.start()
 let startWatch = null;   // watchdog timer: the mic never started
 let lastHeard = "";      // last line heard, kept on screen next to the "Mic on" status
+let recRunning = false;  // rec.start() succeeded and its onend has not fired yet
+let ownAbort = false;    // stopListening() aborted a running rec: its late "aborted" + end are ours, not a failure
 const SERVER_ERROR = "Server error. Tap to talk ya New job.";
 const MIC_ON = "🎙️ Mic on. Boliye…";
 const NO_SPEECH = "Kuch sunai nahi diya. Mic ke paas bolo. (Check the selected mic in Chrome settings.)";
@@ -269,6 +271,7 @@ function listen() {
     if (!micStarted && !startWatch) armStartWatch();
     return;
   }
+  recRunning = true;
   gotResult = false;
   turnCounted = false;
   micStarted = false;
@@ -291,6 +294,7 @@ function stopListening(note, isError) {
   startWatch = null;
   stopAudio();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (recRunning) ownAbort = true; // Chrome fires "aborted" then end later, maybe after a quick re-tap
   try { rec.abort(); } catch {}
   setTalk(false);
   if (note) showHeard(note, isError);
@@ -332,13 +336,21 @@ if (SR) {
     setTimeout(listen, MIC_DELAY_MS);
   };
   rec.onerror = (e) => {
-    if (!listening) return; // after our own stopListening (its abort() fires "aborted"): nothing to report
+    // After our own stopListening (its abort() fires "aborted"), even if the user already tapped talk again.
+    if (!listening || ownAbort) return;
     if (e.error === "no-speech") { turnCounted = true; return silentTurn(); }
     if (e.error === "aborted") return stopListening(MIC_ABORTED, true); // not ours (listening is still on): say so, don't loop
     // Any other error (permission, network, audio-capture, ...) stops the session with its own message, no retry loop.
     stopListening(micErrorText(e.error), true);
   };
   rec.onend = () => {
+    recRunning = false;
+    if (ownAbort) {
+      // The end of the recognition we aborted. If talk was tapped again meanwhile (its start() hit
+      // InvalidStateError), open the mic now; this end is not a silent turn.
+      ownAbort = false;
+      return listen();
+    }
     // A turn that heard nothing (and had no no-speech error, counted already) is a silent turn too.
     if (listening && !busy && !gotResult && !turnCounted) {
       silentTurn();

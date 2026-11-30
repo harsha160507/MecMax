@@ -77,10 +77,14 @@ async function boot(opts = {}) {
     }
     abort() {
       this.aborts++;
-      if (!this.running) return;
-      this.running = false;
-      // Like Chrome: abort() fires "aborted" then end, asynchronously.
-      ctx.setTimeout(() => { this.onerror && this.onerror({ error: "aborted" }); this.onend && this.onend(); }, 0);
+      if (!this.running || this.aborting) return;
+      this.aborting = true;
+      // Like Chrome: abort() fires "aborted" then end, asynchronously; until end, start() throws InvalidStateError.
+      ctx.setTimeout(() => {
+        this.onerror && this.onerror({ error: "aborted" });
+        this.running = false; this.aborting = false;
+        this.onend && this.onend();
+      }, 0);
     }
     stop() { this.abort(); }
   }
@@ -292,6 +296,32 @@ const scenarios = {
     await h.fire("start");
     await h.fire("result", { results: [[{ transcript: "haan" }]] });
     return { hint, heardLine: h.state() };
+  },
+  async stop_then_quick_retap() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    await h.tap(); // stop: abort()'s "aborted" + end are still pending
+    await h.tap(); // talk again before they arrive: start() throws InvalidStateError
+    const beforeStale = h.state();
+    await h.advance(0); // the stale "aborted" + end arrive
+    const afterStale = h.state();
+    await h.fire("start");
+    await h.fire("audiostart");
+    return { beforeStale, afterStale, opened: h.state() };
+  },
+  async typed_then_quick_retap() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    const $ = (id) => h.ctx.document.getElementById(id);
+    $("text").value = "56.2 volt";
+    $("typed").onsubmit({ preventDefault() {} }); // typed input stops the mic
+    await h.tap();
+    await h.advance(0);
+    return result(h);
   },
 };
 

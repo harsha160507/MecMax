@@ -188,3 +188,19 @@ def test_heard_line_clears_the_error_style(runs):
 def test_error_style_exists():
     css = (ROOT / "frontend" / "style.css").read_text(encoding="utf-8")
     assert ".heard.error" in css
+
+
+# ---- review fix 1: our own late "aborted" never kills a quick re-tap ----
+
+def test_stop_then_quick_retap_ignores_our_stale_abort_and_opens_the_mic(runs):
+    r = runs["stop_then_quick_retap"]
+    assert r["beforeStale"]["listening"] and r["beforeStale"]["starts"] == 1  # start() hit InvalidStateError
+    a = r["afterStale"]
+    assert "aborted" not in a["heard"] and "error" not in a["heardClass"].split()
+    assert a["listening"] and a["starts"] == 2, "the stale end must open the mic for the new session"
+    assert "Mic on" in r["opened"]["heard"]
+
+
+def test_typed_input_then_quick_retap_ignores_our_stale_abort(runs):
+    r = runs["typed_then_quick_retap"]
+    assert "aborted" not in r["heard"] and r["listening"] and r["starts"] == 2
