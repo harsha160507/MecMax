@@ -3,7 +3,7 @@
 A Hinglish voice co-pilot (tap once to start; it listens again after each spoken step, tap to stop) for independent Indian mechanics. The prototype covers one flow: **an EV scooter that won't charge.**
 
 - **Safety lock:** high-voltage steps stay locked until the mechanic says yes to each item on an SOP checklist. Every confirmation is logged with a timestamp.
-- **No guessing:** every number Mecmax says comes from a cited manual entry. If a spec isn't in the manual, it refuses to answer.
+- **No guessing:** every spec number Mecmax says comes from a cited entry in its corpus, which today is the fictional DS-1 sample manual (see Important below). If a spec isn't in the corpus, it refuses to answer.
 - **Read-back:** it repeats every reading the mechanic says ("Aapne 56.2 volt bola, sahi hai?") before it compares it with the spec.
 - **Cheap checks first:** charger → fuse → thermistor, before anyone opens the controller or BMS.
 - **Customer note:** a plain-Hindi text explanation for the vehicle owner, read aloud in the app and shared on WhatsApp as text via a `wa.me` link. Optionally, one pre-recorded sample (a team member's own voice, labelled "sample") can be played for the demo diagnosis; the slot is described in `frontend/samples/README.md`. With no recording, only the text note is shown.
