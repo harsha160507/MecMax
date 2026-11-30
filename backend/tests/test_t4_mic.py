@@ -223,3 +223,18 @@ def test_open_permission_prompt_does_not_trip_the_watchdog(runs):
 def test_watchdog_kept_when_no_prompt_is_open(runs, name):
     r = runs[name]
     assert "Mic start nahi hua" in r["heard"] and not r["listening"]
+
+
+# ---- review fix 4: "Mic on" only once audio flows ----
+
+def test_onstart_says_opening_and_audiostart_says_mic_on(runs):
+    r = runs["onstart_shows_mic_on"]
+    assert "Mic khul raha hai" in r["opening"] and "Mic on" not in r["opening"]
+    assert "Mic on" in r["heard"]
+
+
+def test_onstart_without_audiostart_still_trips_the_watchdog(runs):
+    r = runs["onstart_without_audiostart"]
+    assert "Mic on" not in r["afterStart"]["heard"]
+    a = r["at45s"]
+    assert "Mic start nahi hua" in a["heard"] and not a["listening"]

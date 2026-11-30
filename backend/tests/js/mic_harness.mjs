@@ -163,7 +163,17 @@ const scenarios = {
     await h.tap();
     const before = h.heard();
     await h.fire("start");
-    return result(h, { before });
+    const opening = h.heard();
+    await h.fire("audiostart");
+    return result(h, { before, opening });
+  },
+  async onstart_without_audiostart() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start"); // the service started but audio never arrives
+    const afterStart = h.state();
+    await h.advance(4500);
+    return { afterStart, at45s: h.state() };
   },
   async audiostart_shows_mic_on() {
     const h = await boot();
@@ -175,20 +185,24 @@ const scenarios = {
     const h = await boot();
     await h.tap();
     await h.fire("start");
+    await h.fire("audiostart");
     await h.fire("error", { error: "no-speech" });
     const afterError = h.state();
     await h.fire("end");
     const afterEnd = h.state();
     await h.fire("start");
+    await h.fire("audiostart");
     return { afterError, afterEnd, nextTurn: h.state() };
   },
   async two_silent_turns_stop() {
     const h = await boot();
     await h.tap();
     await h.fire("start");
+    await h.fire("audiostart");
     await h.fire("error", { error: "no-speech" });
     await h.fire("end");
     await h.fire("start");
+    await h.fire("audiostart");
     await h.fire("error", { error: "no-speech" });
     await h.fire("end");
     await h.advance(2000);
@@ -230,6 +244,7 @@ const scenarios = {
     const h = await boot();
     await h.tap();
     await h.fire("start");
+    await h.fire("audiostart");
     await h.advance(10000);
     return result(h);
   },
@@ -237,11 +252,13 @@ const scenarios = {
     const h = await boot();
     await h.tap();
     await h.fire("start");
+    await h.fire("audiostart");
     await h.fire("result", { results: [[{ transcript: "haan key off hai" }]] });
     await h.fire("end"); // Chrome ends the turn right after the result, while the reply is being sent
     await h.advance(3000); // the reply is spoken (fake TTS ends after 10 ms; speak() polls), then the mic reopens
     const afterReply = h.state();
     await h.fire("start");
+    await h.fire("audiostart");
     return { afterReply, relistened: h.state() };
   },
   async tts_stuck_speaking_does_not_block_forever() {
@@ -257,6 +274,7 @@ const scenarios = {
     const h = await boot({ speechSynthesis: false });
     await h.tap();
     await h.fire("start");
+    await h.fire("audiostart");
     return result(h);
   },
   async error_codes() {
@@ -301,10 +319,12 @@ const scenarios = {
     const h = await boot();
     await h.tap();
     await h.fire("start");
+    await h.fire("audiostart");
     await h.fire("error", { error: "no-speech" });
     const hint = h.state();
     await h.fire("end");
     await h.fire("start");
+    await h.fire("audiostart");
     await h.fire("result", { results: [[{ transcript: "haan" }]] });
     return { hint, heardLine: h.state() };
   },
