@@ -34,9 +34,12 @@ def _class_confirmed(e, s):
 
 
 # ---- 1. CONFIRM_CLASS: yes + another class must NOT confirm 48 V ------------------------------------------------
-CLASS_SWITCH = ["haan 60 volt", "हाँ 60 वोल्ट"]
+CLASS_SWITCH = ["haan 60 volt", "हाँ 60 वोल्ट",
+                # A bare number is still a class answer on a yes line (review of e4fd0dd).
+                "haan 60", "haan saath"]
 CLASS_UNSUPPORTED = ["haan 72 volt", "haanji 72 volt hai", "haanji e-rickshaw hai", "हाँ 72 वोल्ट",
-                     "हाँजी 72 वोल्ट", "हाँ ७२ वोल्ट"]
+                     "हाँजी 72 वोल्ट", "हाँ ७२ वोल्ट",
+                     "haan 72", "haanji 72", "हाँ ७२", "haan bahattar", "haan 84", "haan 36", "haan 72 hai"]
 
 
 @pytest.mark.parametrize("t", CLASS_SWITCH)
@@ -71,7 +74,8 @@ def test_yes_with_unsupported_class_refuses(t):
 
 @pytest.mark.parametrize("t", ["haan", "haanji", "हाँ", "haan 48 volt", "haan 48 volt hi hai", "हाँ 48 वोल्ट",
                                # A bare number with another unit or no unit is not a class (review finding A).
-                               "haan 5 minute ho gaya", "haan 48 volt scooter hai 2 saal purana"])
+                               "haan 5 minute ho gaya", "haan 48 volt scooter hai 2 saal purana",
+                               "haan 48", "haan 48 hai", "haan adtalis"])
 def test_yes_with_same_class_confirms(t):
     e, s = drive(SOP)
     r = e.turn(s.id, t)
