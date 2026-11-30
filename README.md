@@ -1,3 +1,5 @@
+<p><img src="logo.png" alt="Mecmax" height="64"></p>
+
 # Mecmax
 
 A Hinglish voice co-pilot (tap once to start; it listens again after each spoken step, tap to stop) for independent Indian mechanics. The prototype covers one flow: **an EV scooter that won't charge.**

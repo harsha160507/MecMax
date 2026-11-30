@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
   <title>Mecmax</title>
   <link rel="stylesheet" href="/static/style.css?v=u4">
 </head>
 <body>
   <header>
-    <h1>Mecmax</h1>
+    <h1 class="brand"><img src="/static/logo.png" alt="Mecmax" height="32" width="32"><span>Mecmax</span></h1>
     <span id="mode" class="pill">…</span>
     <span id="lock" class="pill">…</span>
   </header>
@@ -21,10 +22,13 @@
     <button id="talk" class="talk" aria-label="Tap to talk">🎙️ Tap to talk</button>
     <p id="heard" class="heard"></p>
 
-    <form id="typed">
-      <input id="text" placeholder="No mic? Type here (e.g. 56.2 volt)" autocomplete="off">
-      <button>Send</button>
-    </form>
+    <details class="typein">
+      <summary>Type instead</summary>
+      <form id="typed">
+        <input id="text" placeholder="e.g. 56.2 volt" aria-label="Type your answer" autocomplete="off">
+        <button>Send</button>
+      </form>
+    </details>
 
     <div class="row">
       <button id="reset" class="secondary">New job</button>
