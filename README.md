@@ -41,7 +41,7 @@ Run a single server process (one uvicorn worker): sessions live in memory, cappe
 ## Known limits
 
 - **Vehicles:** 48 V and 60 V e-scooters only, with one symptom (not charging). 72 V scooters, e-rickshaws and everything else are refused.
-- **Data:** the corpus is the fictional DS-1 sample (values invented, licence for public material not yet confirmed). When Mecmax says "verified spec" or "verified data" in a refusal, it means a cited corpus entry, not a checked OEM manual.
+- **Data:** the corpus is the fictional DS-1 sample (values invented, licence for public material not yet confirmed). Refusals call it "sample spec" / "sample data" (fixed 30 Nov; they used to say "verified"), because no value is from a checked OEM manual.
 - **Voice:** the voice is the browser's own speech (Chrome or Edge, `hi-IN`; a browser with no Hindi voice may stay silent, but every reply is also on screen). No recorded clips are in the repo yet; only an empty slot for one sample customer-note recording. The Sarvam voice is built but not yet heard live (no credits). On a phone the mic needs HTTPS.
 - **The SOP checklist is a self-declaration:** each item is the mechanic's spoken yes, logged with a timestamp. Mecmax does not check that the key is off or the MCB is out.
 
