@@ -93,3 +93,40 @@ def test_bare_haan_after_the_reask_still_confirms(state, t):
     before = _snapshot(e, sid)
     e.turn(sid, t)
     assert _snapshot(e, sid) != before
+
+
+# ---- 2. a correction at a read-back clears the value; only filler keeps it -----------------------------------
+CORRECTIONS = ["wrong", "Wrong.", "galat", "dobara measure karta hoon", "dobara check karta hoon", "badlo", "ruko",
+               "ek minute", "measure karunga", "phir se measure karo", "dubara naapta hoon"]
+FILLER = ["hmm", "achha", "ji", "umm", "accha"]
+
+
+@pytest.mark.parametrize("t", CORRECTIONS)
+def test_correction_at_reading_readback_clears_the_reading(t):
+    e, sid = _engine_at("CONFIRM_READING")
+    r = e.turn(sid, t)
+    x = e.sessions[sid]
+    assert x.state == "AWAIT_READING" and x.pending_value is None and not x.trace, (t, r["say"])
+    assert r["say"] == "Theek hai, reading dobara bolo.", r["say"]
+
+
+@pytest.mark.parametrize("t", CORRECTIONS)
+def test_correction_at_class_readback_asks_the_class_again(t):
+    e, sid = _engine_at("CONFIRM_CLASS")
+    r = e.turn(sid, t)
+    x = e.sessions[sid]
+    assert x.state == "ASK_CLASS" and x.vehicle_class is None and not x.class_confirmed, (t, r["say"])
+
+
+@pytest.mark.parametrize("state", ["CONFIRM_CLASS", "CONFIRM_READING"])
+@pytest.mark.parametrize("t", FILLER + ["ok?"])
+def test_filler_keeps_the_pending_value(state, t):
+    e, sid = _engine_at(state)
+    before = _snapshot(e, sid)
+    e.turn(sid, t)
+    assert _snapshot(e, sid) == before, t
+
+
+def test_wrong_is_a_no_like_galat():
+    from app.engine import is_no
+    assert is_no("wrong") and is_no("galat")

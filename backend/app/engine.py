@@ -37,7 +37,10 @@ YES_WORDS = ["haan", "haa", "ha", "han", "yes", "yeah", "ho gaya", "hogaya", "do
              # Devanagari from hi-IN ASR. हाँ (U+0901) and हां (U+0902) differ even after NFC, so both are listed.
              # "है" / "जी" alone are not yes words: they echo the read-back tail "...सही है?".
              "हाँ", "हां", "सही", "ठीक"]
-NO_WORDS = ["nahi", "nahin", "nhi", "nai", "no", "galat", "not", "abhi nahi", "mat", "नहीं", "ना"]
+NO_WORDS = ["nahi", "nahin", "nhi", "nai", "no", "galat", "wrong", "not", "abhi nahi", "mat", "नहीं", "ना"]
+# A re-measure intent at a read-back ("dobara measure karta hoon", "phir se check"): the value is cleared, never kept.
+REMEASURE_WORDS = ["dobara", "dubara", "measure", "remeasure", "re-measure", "check", "naap", "naapta", "naapti",
+                   "naapo", "naapunga", "दोबारा", "दुबारा", "नाप", "नापता", "चेक", "मेज़र", "मेजर"]
 OPEN_WORDS = ["open", "ol", "o l", "infinite", "infinity", "no continuity", "continuity nahi", "beep nahi"]
 QUESTION_WORDS = ["kitna", "kitni", "kitne", "spec", "torque", "tolerance", "value kya", "kya hona", "hona chahiye",
                   "honi chahiye", "hone chahiye", "range", "rating", "how much", "what is",
@@ -219,6 +222,7 @@ def is_repeat_request(text: str) -> bool:
         rest = re.sub(r"(?<![a-z0-9ऀ-ॣ०-ॿ])" + re.escape(w)
                       + r"(?![a-z0-9ऀ-ॣ०-ॿ])", " ", rest)
     return not (is_no(rest) or is_yes(rest) or _has_word(rest, OPEN_WORDS) or _has_word(rest, QUESTION_WORDS)
+                or _has_word(rest, REMEASURE_WORDS)  # "phir se measure karo": a re-measure, not a repeat
                 or has_literal_digits(normalize_number_speech(rest)))
 
 
@@ -1145,10 +1149,13 @@ class Engine:
         return self._reply(s, "Theek hai. " + CLASS_QUESTION, "class")
 
     def _unclear_at_readback(self, t: str) -> bool:
-        """Neither a yes nor a no at a read-back, and nothing that could be a new value: no number (digits or
-        spoken), no open-circuit word and no vehicle class. Such a reply keeps what is pending."""
-        return (not is_no(t) and not has_literal_digits(normalize_number_speech(t)) and not _has_word(t, OPEN_WORDS)
-                and self.corpus.detect_class(t, bare_number=True) is None)
+        """Filler at a read-back ("hmm", "achha", "ji"): neither a yes nor a no, nothing that could be a new value
+        (a number, an open-circuit word, a vehicle class) and no correction (a not-done, request or hedge form such
+        as "badlo", "ruko", "measure karunga", or a re-measure word). Only filler keeps what is pending."""
+        nt = unicodedata.normalize("NFC", t)
+        return (not is_no(nt) and not has_literal_digits(normalize_number_speech(t)) and not _has_word(nt, OPEN_WORDS)
+                and self.corpus.detect_class(t, bare_number=True) is None and not _has_word(nt, REMEASURE_WORDS)
+                and not is_not_done(t, self.tree["safety_checklist"], self.tree.get("sop_hedge_words", [])))
 
     def _readback_reask(self, s: Session, readback: str) -> dict:
         """'Answer yes or no', then the read-back as it was last said (its lead too: "Shukriya, SOP checklist
