@@ -69,7 +69,7 @@ def test_n1_unsupported_question_is_refused_and_marked():
     e, sid = to_confirm_class(INTAKE_48)
     out = e.turn(sid, "bahattar volt scooter ka charger kitna hai?")
     assert out["refused"] is True
-    assert "is vehicle class ka verified data" in out["say"].lower()
+    assert "is vehicle class ka sample data" in out["say"].lower()
 
 
 def test_n1_other_supported_question_is_withheld_and_then_a_class_answer_works():

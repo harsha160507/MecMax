@@ -8,7 +8,7 @@ STEPS = {s["id"]: s["say"] for s in TREE["steps"]}
 TO_S1 = ["Yaar, ye 48 volt ka EV scooter charge nahi le raha", "haan key off hai", "haan MCB nikal diya",
          "haan gloves pehne hain", "haan paanch minute ho gaya", "haan"]
 TO_S3 = TO_S1 + ["56.2 volt", "haan", "0.2 ohm", "haan"]
-REFUSAL_MARK = "verified spec"
+REFUSAL_MARK = "sample spec"
 
 
 def drive(lines):
@@ -65,7 +65,7 @@ def test_1f8_class_refusal_mid_step_repeats_current_step():
     assert e.corpus.detect_class("bahattar volt scooter ka charger kitna hai?") == "UNSUPPORTED"
     out = e.turn(sid, "bahattar volt scooter ka charger kitna hai?")
     assert out["refused"] is True
-    assert "is vehicle class ka verified data" in out["say"].lower()
+    assert "is vehicle class ka sample data" in out["say"].lower()
     assert out["say"].rstrip().endswith(STEPS["s1_charger"]), out["say"]
     assert out["state"] == "AWAIT_READING" and out["step_id"] == "s1_charger"
     assert out["awaiting"] == "reading"
