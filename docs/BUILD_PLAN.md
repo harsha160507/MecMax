@@ -95,12 +95,30 @@ A read-only Verifier ran 49 realistic inputs (Roman Hindi, Hinglish, Devanagari,
 
 Phase R still open (none speaks an uncited number or loosens a safety step):
 - **Skipped on purpose:** a4 (any no-word cancels a haan: "haan MCB nikal diya, ab koi current nahi hai" isn't accepted) and d3 (mid-check observations like "connector pe jalne ka nishaan" or "battery khol ke cell voltage check karu?").
-- **A question that starts with a yes word confirms a pending reading:** at a read-back, "kya sahi hai?", "thik hai na? fuse kitna" and "sahi fuse value kitna hona chahiye" confirm 56.2 (also before Phase R). Worth fixing next.
+- ~~A question that starts with a yes word confirms a pending reading~~: fixed in Phase R2 (below).
 - **Non-EV vehicles get DS-1 numbers:** "petrol bike ka charger output kitna", "car ka fuse kitna", "petrol bike ka thermistor kitna" get the scooter specs with citations (also before Phase R).
 - **Echo guard swallows some readings:** right after a spec answer, a boundary value from the spec text ("1.0 ohm", "11.0 kilo-ohm") is ignored as an echo; "sahi hai" alone at a read-back is always an echo.
 - **INTAKE dead-end:** "charger ka output kitna hona chahiye" (Roman and now Devanagari) gets "Ye value vehicle class par depend karti hai" and stays at INTAKE; "car ki battery kitne volt" is withheld instead of called out of scope.
-- **Minor:** "हाँ कर दिया ना" counts as a no; "हाँजी" written as one word isn't a yes; "dobara bolo ek baar" is read as 1 volt (known filler bug); "डीसी डीसी" with a space is refused; a question naming two components answers only one; "12 volt aux kitna" at the fuse step reads back "12 ohm" (known digits-in-question bug).
+- **Minor:** "हाँ कर दिया ना" counts as a no; "dobara bolo ek baar" is read as 1 volt (known filler bug); "डीसी डीसी" with a space is refused; a question naming two components answers only one; "12 volt aux kitna" at the fuse step reads back "12 ohm" (known digits-in-question bug).
 - **New reply wording** ("Main phir se bolta hoon", the scope line, the part refusal) needs a native speaker's check, like the rest of the Devanagari.
+
+### Phase R2: questions and ji forms (30 Nov)
+
+Three fixes, run one at a time with their own Tester (failing tests first), Fixer and Reviewer; each Reviewer finding was fixed before the next fix started. Not pushed. Suite: `1028 passed, 3 xfailed` → `1196 passed, 3 xfailed`.
+
+| Fix | Commits | Inputs: before → after |
+|---|---|---|
+| 1 A question never confirms | `e187efd` | At the 56.2 V read-back, "kya sahi hai?", "haan kya?", "क्या सही है?": confirmed → read-back repeated, reading kept. "thik hai na? fuse kitna", "sahi fuse value kitna hona chahiye": confirmed → cited fuse text + read-back, reading kept. Checklist "haan key off hai?": confirmed → item asked again. Class read-back "kya sahi hai", "haan kya?": 48 V confirmed → read-back repeated. Plain "haan", "haan sahi hai", "हाँ", "theek hai" confirm as before |
+| 1 review fixes | `74ac4a2`, `0a2a65b` | Class read-back "60 volt hai kya?" / "haan, 60 volt?" → 60 V read-back; "72 volt hai kya?" / "haan kya 72 volt?" → class refusal, class cleared (never the old 48 V). "haan range mein hai" at a read-back → read-back repeated, not the corpus refusal |
+| 2 ji forms are yes | `9a60ba3` | "haanji", "haanjee", "हाँजी", "हांजी": treated as a no (reading dropped, class cleared, item not confirmed) → yes at all three points. "haan ji", "ha ji", "जी हाँ", "जी हां" already worked. Bare "ji"/"जी", "haanji kya?", "haanji nahi", "जी नहीं" never confirm |
+| 3 Status line | `23a10aa` | Suite count and sub-phase list in the status line match the real suite. No test added (it would pin the count) |
+
+How a question is spotted: a "?" or a question word (the spec question words plus kya, kyun, kaise, kaun, kaunsa, kahan, kab and their Devanagari). New log kind `question_at_readback`.
+
+Phase R2 still open (none was caused by R2):
+- **A yes followed by a different value still confirms the old one:** at the 48 V class read-back "haan 60 volt", "haan 72 volt", "haanji e-rickshaw hai" confirm 48 V; at the 56.2 V read-back "haan 72 volt", "haanji 560 volt" confirm 56.2 V; at an SOP item "haanji 72 volt" confirms it; "haan phir se bolo" at a read-back confirms instead of repeating. Same with "haan" before R2. Worth fixing next (safety: 72 V should be refused).
+- **Side effect of the question rule:** a yes with a question word ("haan sahi hai, ab kya karna hai", "haan key off kar di, ab kya?") no longer confirms; Mecmax asks again and a plain "haan" confirms. Safe, but costs one extra turn.
+- Bare "ji"/"जी" at a read-back still acts as a no (reading dropped, class cleared); not changed on purpose.
 
 1F review fixes (29 Nov), one commit each, not pushed, suite `440 passed, 3 xfailed`:
 - `3c3790a` N1: in CONFIRM_CLASS, a spec question naming another class (72 V, e-rickshaw, or the other supported class) clears the class, logs `vehicle_class_cleared` and asks the class question again, so a "haan" can no longer confirm the old class. Tests: `backend/tests/test_1f_n1.py`.
