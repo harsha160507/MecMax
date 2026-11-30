@@ -75,6 +75,8 @@ OUT_OF_SCOPE_STATES = {"ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_R
 MAX_PREVIOUS_JOBS = 5
 MAX_HEARD_CHARS = 500  # one spoken turn; longer text is cut before it is parsed or logged
 ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
+# A 1-2 token echo holding a yes/no word must sit in the prompt's last tokens ("wait kiya hai", "Sahi hai").
+ECHO_TAIL_TOKENS = 3
 REFUSAL = ("Ye sample spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
            "Iske liye OEM manual ya authorised service se confirm karo.")
 SPEC_BEFORE_SOP = ("Spec ki value main SOP safety checklist ke baad hi bataunga. "
@@ -130,6 +132,8 @@ def is_echo(heard: str, last_said: str | None) -> bool:
 
     Short text (1-2 tokens) is an echo when all of it is a contiguous run of the last prompt: prompt tails
     hold yes words ("Sahi hai?", "nikal diya hai?", "wait kiya hai?"), and a late earpiece picks up the tail.
+    When it holds a yes or no word, the run must lie in the prompt's last ECHO_TAIL_TOKENS tokens: the mic opens
+    only after the TTS ends, so a "haan" / "nahi" said in the middle of a prompt cannot be its echo.
     Longer text: a contiguous run of at least 70% of it (and at least 3 tokens) appears in the last prompt.
     Not an echo if the heard text adds a yes/no word or a number the prompt did not contain
     ("haan gloves pehne hain" answers "gloves pehne hain?"; "72 volt scooter..." adds new information).
@@ -149,6 +153,11 @@ def _echo_tokens(heard_toks: list[str], said_toks: list[str]) -> bool:
     if not heard_toks:
         return False
     if len(heard_toks) < 3:
+        # A short run that holds a yes or no word is an echo only from the prompt's tail: the mic opens after the
+        # TTS ends, so a late earpiece picks up the last words ("Sahi hai?", "wait kiya hai?"). A "haan" / "nahi"
+        # from the middle of a prompt ("Main samjha nahi. Sirf haan ya nahi bolo. <item>?") is the mechanic.
+        if _has_word(" ".join(heard_toks), YES_WORDS + NO_WORDS):
+            return _contains_run(said_toks[-ECHO_TAIL_TOKENS:], heard_toks)
         return _contains_run(said_toks, heard_toks)
     best = 0
     for i in range(len(heard_toks)):
