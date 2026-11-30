@@ -444,7 +444,8 @@ async function playNote() {
   return speakReply(noteSpoken || $("noteText").textContent);
 }
 $("play").onclick = playNote;
-$("demo").onclick = async () => {
+// The scripted demo button is no longer on the page; the handler stays for tests and for re-adding it.
+if ($("demo")) $("demo").onclick = async () => {
   if (listening) stopListening("Mic band (scripted demo).");
   stopAudio();
   try {
