@@ -213,7 +213,7 @@ let busy = false;      // a heard line is being sent and spoken; don't reopen th
 let silentTurns = 0;
 let gotResult = false;  // did the current mic turn hear anything?
 let turnCounted = false; // this mic turn was already counted as silent (no-speech error), so onend skips it
-let micStarted = false;  // onstart / onaudiostart fired for the current rec.start()
+let micStarted = false;  // onaudiostart fired for the current rec.start() (audio is flowing)
 let startWatch = null;   // watchdog timer: the mic never started
 let lastHeard = "";      // last line heard, kept on screen next to the "Mic on" status
 let recRunning = false;  // rec.start() succeeded and its onend has not fired yet
@@ -221,6 +221,7 @@ let permPrompt = false;  // Chrome's mic permission prompt is open: no start wat
 let ownAbort = false;    // stopListening() aborted a running rec: its late "aborted" + end are ours, not a failure
 const SERVER_ERROR = "Server error. Tap to talk ya New job.";
 const MIC_ON = "🎙️ Mic on. Boliye…";
+const MIC_OPENING = "🎙️ Mic khul raha hai…";
 const NO_SPEECH = "Kuch sunai nahi diya. Mic ke paas bolo. (Check the selected mic in Chrome settings.)";
 const NO_SPEECH_STOP = "Kuch sunai nahi diya. Mic band. Tap to talk. (Check the selected mic in Chrome settings.)";
 const MIC_ABORTED = "Mic ruk gaya (aborted; another app or tab may have taken the mic). Tap to talk, or use the text box.";
@@ -250,7 +251,7 @@ function showHeard(text, isError) {
 }
 
 const MIC_DELAY_MS = 300;          // pause after Mecmax stops speaking before the mic opens
-const MIC_START_TIMEOUT_MS = 4000; // rec.start() with no onstart / onaudiostart by then: stop and say so
+const MIC_START_TIMEOUT_MS = 4000; // rec.start() with no onaudiostart by then: stop and say so
 
 const TTS_WAIT_CAP_MS = 5000;       // speechSynthesis.speaking can stick true (Windows); stop waiting after this
 let ttsWaitSince = 0;              // when listen() started waiting on browser TTS (0: not waiting)
@@ -334,15 +335,24 @@ if (SR) {
   rec = new SR();
   rec.lang = "hi-IN";
   rec.interimResults = false;
-  rec.onstart = rec.onaudiostart = () => {
+  // Keep the last silent-turn hint (or the last heard line) on screen next to the mic status.
+  const micStatus = (status) => {
+    const before = silentTurns ? NO_SPEECH : lastHeard ? "🗣️ " + lastHeard : "";
+    showHeard((before ? before + "  ·  " : "") + status);
+  };
+  // onstart: the service started, audio may not flow yet, so the watchdog keeps running.
+  rec.onstart = () => {
+    if (micStarted || !listening || permPrompt) return; // keep the "click Allow" message while the prompt is open
+    micStatus(MIC_OPENING);
+  };
+  // onaudiostart: the mic really captures audio; only now is the start watchdog cleared.
+  rec.onaudiostart = () => {
     clearTimeout(startWatch);
     startWatch = null;
     if (micStarted || !listening) return;
     micStarted = true;
     permPrompt = false;
-    // Keep the last silent-turn hint (or the last heard line) on screen next to the status.
-    const before = silentTurns ? NO_SPEECH : lastHeard ? "🗣️ " + lastHeard : "";
-    showHeard((before ? before + "  ·  " : "") + MIC_ON);
+    micStatus(MIC_ON);
   };
   rec.onresult = async (e) => {
     busy = true;
