@@ -231,10 +231,21 @@ function showHeard(text) {
 const MIC_DELAY_MS = 300;          // pause after Mecmax stops speaking before the mic opens
 const MIC_START_TIMEOUT_MS = 4000; // rec.start() with no onstart / onaudiostart by then: stop and say so
 
+const TTS_WAIT_CAP_MS = 5000;       // speechSynthesis.speaking can stick true (Windows); stop waiting after this
+let ttsWaitSince = 0;              // when listen() started waiting on browser TTS (0: not waiting)
+
 function listen() {
   if (!rec || !listening || busy) return;
-  // Never open the mic while Sarvam audio or browser TTS is playing; try again shortly (both are capped, so this ends).
-  if (serverAudio || ("speechSynthesis" in window && speechSynthesis.speaking)) { setTimeout(listen, MIC_DELAY_MS); return; }
+  // Never open the mic while Sarvam audio plays (its clip is capped, so this ends); try again shortly.
+  if (serverAudio) { setTimeout(listen, MIC_DELAY_MS); return; }
+  // Nor while browser TTS speaks. speak() already waited for real speech to end, so a `speaking` flag still
+  // true after TTS_WAIT_CAP_MS is stuck: cancel it and open the mic anyway rather than wait forever.
+  if ("speechSynthesis" in window && speechSynthesis.speaking) {
+    if (!ttsWaitSince) ttsWaitSince = Date.now();
+    if (Date.now() - ttsWaitSince < TTS_WAIT_CAP_MS) { setTimeout(listen, MIC_DELAY_MS); return; }
+    speechSynthesis.cancel();
+  }
+  ttsWaitSince = 0;
   try { rec.start(); } catch (err) {
     if (err.name !== "InvalidStateError") stopListening("Mic error: " + err.name + ". Tap to talk, or use the text box.");
     return; // InvalidStateError: already running (this turn's flags stay as they are)
@@ -250,6 +261,7 @@ function listen() {
 
 function stopListening(note) {
   listening = false;
+  ttsWaitSince = 0;
   clearTimeout(startWatch);
   stopAudio();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
@@ -317,7 +329,7 @@ $("talk").onclick = () => {
   if (!rec) return;
   if (listening) return stopListening("Mic band.");
   stopAudio();
-  speechSynthesis.cancel();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
   listening = true;
   silentTurns = 0;
   setTalk(true);

@@ -99,3 +99,35 @@ def test_result_then_mic_reopens_after_the_reply(runs):
 
 def test_watchdog_timeout_is_a_named_constant():
     assert "MIC_START_TIMEOUT_MS" in JS
+
+
+# ---- cause 2: a stuck speechSynthesis.speaking never blocks the mic forever ----
+
+def test_stuck_tts_speaking_is_cancelled_and_the_mic_opens(runs):
+    r = runs["tts_stuck_speaking_does_not_block_forever"]
+    assert r["at3s"]["starts"] == 0, "the mic still waits a few seconds for browser TTS"
+    assert r["at6s"]["starts"] == 1 and r["at6s"]["listening"]
+    assert r["at6s"]["cancels"] > r["at3s"]["cancels"], "the stuck utterance is cancelled before the mic opens"
+
+
+def test_real_speech_still_keeps_the_mic_closed(runs):
+    r = runs["tts_real_speech_still_waits"]
+    assert r["whileSpeaking"]["starts"] == 1, "the mic opened while Mecmax was speaking"
+    assert r["afterSpeech"]["starts"] == 2
+
+
+def test_tap_works_without_speech_synthesis(runs):
+    r = runs["no_speech_synthesis_tap_works"]
+    assert r["starts"] == 1 and "Mic on" in r["heard"] and not r["errors"]
+
+
+def test_every_speech_synthesis_cancel_is_guarded():
+    import re
+    for m in re.finditer(r"speechSynthesis\.cancel\(\)", JS):
+        line = JS[JS.rfind("\n", 0, m.start()) + 1: JS.find("\n", m.end())]
+        guarded = '"speechSynthesis" in window' in line
+        # speak() and listen() return early / branch on speechSynthesis first.
+        fn_start = JS.rfind("\nfunction ", 0, m.start())
+        fn_start = max(fn_start, JS.rfind("\nasync function ", 0, m.start()))
+        guarded = guarded or '"speechSynthesis" in window' in JS[fn_start: m.start()]
+        assert guarded, f"unguarded speechSynthesis.cancel(): {line.strip()}"
