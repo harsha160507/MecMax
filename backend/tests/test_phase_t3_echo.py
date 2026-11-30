@@ -48,3 +48,58 @@ def test_real_nahi_after_a_mid_prompt_no_word_reaches_the_checklist():
     log = e.sessions[s.id].log[n:]
     assert not any(x["kind"] == "echo_ignored" for x in log)
     assert any(x["kind"] == "safety_not_confirmed" for x in log)
+
+
+# ---- every T3 reply at SAFETY and at the read-backs: a real haan / nahi next is never an echo of it -----------
+INTAKE = "48 volt scooter charge nahi le raha"
+SAFETY_INPUTS = ["nahi", "nahi", "pata nahi", "abhi karunga", "hmm", "hmm", "achha", "hai", "hai", "kya off karna hai?",
+                 "kya off karna hai?", "wait kitna karna hai?", "wait kitna karna hai?", "key on hai", "3 minute"]
+READBACK_INPUTS = ["hmm", "umm", "ji", "achha", "kya?"]
+ANSWERS = ["haan", "nahi", "हाँ", "नहीं", "haan ji", "nahi hai"]
+
+
+def _replies():
+    out = []
+    n_items = len(Engine().tree["safety_checklist"])
+    for k in range(n_items):
+        e = Engine()
+        s = e.new_session()
+        e.turn(s.id, INTAKE)
+        for _ in range(k):
+            e.turn(s.id, "haan")
+        for t in SAFETY_INPUTS:
+            out.append(e.turn(s.id, t))
+    e = Engine()
+    s = e.new_session()
+    for t in [INTAKE] + ["haan"] * n_items:
+        e.turn(s.id, t)
+    for t in READBACK_INPUTS:
+        out.append(e.turn(s.id, t))
+    e.turn(s.id, "haan")
+    e.turn(s.id, "56.2 volt")
+    for t in READBACK_INPUTS:
+        out.append(e.turn(s.id, t))
+    return out
+
+
+REPLIES = _replies()
+
+
+def test_replies_cover_the_new_wording():
+    says = " ".join(r["say"] for r in REPLIES)
+    for part in ["Main samjha nahi.", "Tab tak aage ke steps nahi", "Ye SOP safety checklist", "Dhyan se suniye.",
+                 "Insulated gloves pehno.", "Diagnostic steps abhi locked"]:
+        assert part in says, part
+    assert all(r["state"] in ("SAFETY", "CONFIRM_CLASS", "CONFIRM_READING") for r in REPLIES)
+
+
+@pytest.mark.parametrize("answer", ANSWERS)
+def test_no_t3_reply_makes_a_real_answer_an_echo(answer):
+    for r in REPLIES:
+        assert not is_echo(answer, r["say"]), (answer, r["say"])
+        assert not is_echo(answer, r["say_spoken"]), (answer, r["say_spoken"])
+
+
+def test_no_reply_repeats_the_previous_one_word_for_word():
+    for a, b in zip(REPLIES, REPLIES[1:]):
+        assert a["say"] != b["say"], a["say"]
