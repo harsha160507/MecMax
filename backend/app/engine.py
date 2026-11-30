@@ -326,7 +326,13 @@ def _keys(text: str) -> list[str]:
     # "-nne"/"-nna" is the infinitive ("pehenne hain" = still to wear), not the participle "pehne": the doubled
     # "n" the folds would drop is kept as a mark, so the key never equals a done form.
     raw = re.findall(r"[a-z0-9]+", _romanize(text))
-    return [k + ("~" if re.search(r"nn[aei]$", w) else "") for w in raw if (k := phonetic_key(_soft_key(w)))]
+    return [k + ("~" if re.search(r"nn[aei]$", w) and not _ERGATIVE.fullmatch(_soft_key(w)) else "")
+            for w in raw if (k := phonetic_key(_soft_key(w)))]
+
+
+# A pronoun with the ergative "-ne" (maine, मैंने -> "mainne", humne, hamne, tumne, aapne, usne, unhone): the subject
+# of a done transitive verb, never the infinitive "-nne" of _keys. A closed grammatical class, not a reply list.
+_ERGATIVE = re.compile(r"(?:mai|ma|me|ham|hum|tum|ap|aap|us|un|unho|inho)a?n?ne")
 
 
 # Perfective light verbs / auxiliaries, in phonetic-key form: (de) diya/di/diye, (kar) liya/li/liye, kiya/ki,
@@ -335,7 +341,7 @@ def _keys(text: str) -> list[str]:
 _LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|og(?:a?y[ai]|ai))"
 _COPULA_KEY = r"(?:a|an)?"  # hai / hain
 # A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
-_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai))"
+_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai)|ua)"  # hua / हुआ ("pura hua")
 # After a done form, a later bare light verb leaves it unfinished ("off kar", "off ho ..."); the not-done aspect
 # forms ("off kar do", "off karna hai", "off ho jayega") are caught anywhere by is_not_done.
 _CONTINUES = re.compile(r"kar|kr|o|ja|ra")
@@ -484,6 +490,8 @@ def is_not_done(text: str, checklist: list[dict], hedges: list[str] = ()) -> boo
     preds = [item_predicate(c["say"]) for c in checklist]
     for i, w in enumerate(soft):
         nxt = soft[i + 1] if i + 1 < len(soft) else ""
+        if w in _VALUE_UNITS:  # "kilo" (kilo-ohm) is a unit, not the request form "-lo"
+            continue
         if _NOT_DONE_TOKEN.fullmatch(w) or _NOT_DONE_JOINED.search(w):
             return True
         if re.fullmatch(r".+t[aei]", w) and nxt in _AUX_PRESENT and w not in _VALUE_UNITS:  # "nikalta hoon"
@@ -547,6 +555,76 @@ def is_sop_yes(text: str, item: dict, checklist: list[dict], hedges: list[str] =
     if any(_span_match(p, keys) for p in others):  # "pehne hain" at key off: another item's action
         return False
     return is_generic_yes(text, checklist) or _span_match(own, keys)
+
+
+def _content_keys(text: str) -> list[str]:
+    """Phonetic keys without the ergative pronoun subject and the yes lead ("haan", "हाँ", "ji")."""
+    lead = {phonetic_key(_soft_key(w)) for w in BARE_ANSWER_TOKENS if re.fullmatch(r"[a-z]+", w)} - {"no", "na"}
+    out = []
+    for w in re.findall(r"[a-z0-9]+", _romanize(text)):
+        sw = _soft_key(w)
+        if _ERGATIVE.fullmatch(sw) or phonetic_key(sw) in lead:
+            continue
+        out.append(phonetic_key(sw))
+    return [k for k in out if k]
+
+
+def _skeleton(word: str) -> str:
+    """Consonant skeleton of a word's phonetic key, so an English loanword matches its Devanagari spelling:
+    "disconnect" / "डिस्कनेक्ट" -> "dsknkt", "gloves" / "ग्लव्स" -> "glvs", "ignition" / "इग्निशन" -> "gnsn"."""
+    w = _soft_key(_romanize(word)).replace("tion", "shan").replace("sh", "s")
+    k = phonetic_key(w).replace("c", "k").replace("q", "k").replace("z", "s")
+    return re.sub(r"(.)+", r"", re.sub(r"[aeiouy~]", "", k))
+
+
+def _object_skeletons(say: str) -> set[str]:
+    """Skeletons of the nouns an item's question is about (the same words as item_objects)."""
+    words = _tokens(say.split(":", 1)[-1])
+    while words and words[-1] in COPULA_TOKENS:
+        words.pop()
+    light = len(words) > 1 and re.fullmatch(_LIGHT_DONE, phonetic_key(_soft_key(words[-1])))
+    words = words[:-2] if light else words[:-1]
+    objs: list[str] = []
+    while words and len(objs) < 2:
+        w = words.pop()
+        if w in ("ya", "aur", "or"):
+            continue
+        if normalize_number_speech(w).isdigit():
+            break
+        objs.append(_skeleton(w))
+    return {o for o in objs if o}
+
+
+def _names_skeleton(text: str, skeletons: set[str], min_len: int = 1) -> bool:
+    """A word of the reply has one of these object skeletons. A clause-final light-verb form ("kiya", "की") is the
+    verb, not a noun with the same skeleton ("key" / "की"); followed by more words ("की कर दिया") it is the noun."""
+    words = [w for w in re.findall(r"[a-z0-9]+", _romanize(text)) if not _ERGATIVE.fullmatch(_soft_key(w))]
+    keys = [phonetic_key(_soft_key(w)) for w in words]
+    for i, w in enumerate(words):
+        sk = _skeleton(w)
+        if len(sk) < min_len or sk not in skeletons:
+            continue
+        if len(sk) == 1 and not keys[i].startswith(sk):  # "ok" is not "key": a one-consonant noun starts with it
+            continue
+        if re.fullmatch(_LIGHT_DONE, keys[i]) and all(re.fullmatch(_COPULA_KEY, k) for k in keys[i + 1:]):
+            continue  # the clause-final verb ("kiya maine", "किया है"), not the noun
+        return True
+    return False
+
+
+def is_own_light_verb_alone(text: str, item: dict) -> bool:
+    """The reply is only the item's own light verb in a done form ("kiya maine", "किया मैंने" at "wait kiya hai?"),
+    with an optional pronoun subject, yes lead and copula: the question supplies the verb's object."""
+    words = _soft_tokens(item["say"].split(":", 1)[-1])
+    while words and words[-1] in COPULA_TOKENS:
+        words.pop()
+    if len(words) < 2 or not re.fullmatch(_LIGHT_DONE, phonetic_key(words[-1])):
+        return False
+    own = phonetic_key(words[-1])
+    keys = _content_keys(text)
+    while keys and re.fullmatch(_COPULA_KEY, keys[-1]) and keys[-1]:
+        keys.pop()
+    return len(keys) == 1 and keys[0].rstrip("a") == own.rstrip("a")
 
 
 def is_bare_copula(text: str) -> bool:
@@ -1058,11 +1136,83 @@ class Engine:
                                   "Controller ya battery abhi mat kholo. " + first, "yes_no")
         return self._after_safety(s)
 
+    # ---- U1: one reply classifier for every pending yes/no question --------------------------------------------
+    def classify_reply(self, s: Session, text: str) -> str:
+        """'yes', 'no', 'number' or 'unclear' for the question the session is waiting on. Pure: no state change.
+
+        The pending question supplies the object: at "wait kiya hai?" a bare done form ("kiya maine", "ho gaya",
+        "pura hua") is a yes; at "Aapne 52 volt bola. Sahi hai?" the read-back's own words ("sahi", "maine bola")
+        or the same value are a yes. Understanding comes from the question's own words through the phonetic key
+        plus the negation, not-done, value and question checks, never from a list of accepted replies."""
+        t = unicodedata.normalize("NFC", clean_heard(text).strip().lower())
+        if s.state == "SAFETY":
+            return self._classify_sop(s, t)
+        if s.state == "CONFIRM_READING" and s.pending_value is not None:
+            return self._classify_readback(s, t)
+        return "unclear"
+
+    def _classify_sop(self, s: Session, t: str) -> str:
+        checklist = self.tree["safety_checklist"]
+        item = checklist[s.safety_index]
+        hedges = self.tree.get("sop_hedge_words", [])
+        if not _soft_tokens(t) or is_bare_copula(t) or is_question(t):
+            return "unclear"
+        if is_sop_negation(t):
+            return "no"
+        if not _values(t) <= _values(item["say"]):  # "ek minute kar liya": another value, even in a hedge form
+            return "number"
+        if (is_not_done(t, checklist, hedges)
+                or any(_has_run(_soft_tokens(t), c) for c in item.get("contradicts", []))):
+            return "no"
+        # The question supplies the object only when the reply names no other item's object instead
+        # ("MCB ho gaya" at key off is about the MCB, not the key), unless it also names this item's own.
+        keys = _content_keys(t)
+        own_objs = item_objects(item["say"])
+        other_objs = {o for c in checklist if c is not item for o in item_objects(c["say"])} - own_objs
+        own_sk = _object_skeletons(item["say"])
+        other_sk = {o for c in checklist if c is not item for o in _object_skeletons(c["say"])} - own_sk
+        names_own = _names_object(keys, own_objs) or _names_skeleton(t, own_sk, min_len=2)
+        if (_names_object(keys, other_objs) or _names_skeleton(t, other_sk)) and not names_own:
+            return "unclear"
+        if is_sop_yes(t, item, checklist, hedges) or is_own_light_verb_alone(t, item):
+            return "yes"
+        return "unclear"
+
+    def _readback_mismatch(self, s: Session, t: str) -> list[str]:
+        """Values in the reply other than the pending one (or the pending number in another unit)."""
+        unit = self._step_spec(s, self.steps[s.step_id])["unit"]
+        same = lambda v: v is not None and (v == s.pending_value or math.isclose(  # noqa: E731
+            v, s.pending_value, rel_tol=1e-9, abs_tol=1e-6))
+        heard = parse_reading(t, unit)
+        bad = [said for v, said in said_numbers(t, unit) if not same(v)]  # logged as said: "5", not "5 volt"
+        return bad + ([fmt(heard, unit)] if heard is not None and not same(heard) else [])
+
+    def _classify_readback(self, s: Session, t: str) -> str:
+        checklist = self.tree["safety_checklist"]
+        if not _soft_tokens(t) or is_question(t):
+            return "unclear"
+        if self._readback_mismatch(s, t):
+            return "number"
+        roman = _romanize(t)
+        if (is_no(t) or is_no(roman) or is_sop_negation(t) or _has_word(t, REMEASURE_WORDS)
+                # on the normalised text: "do" in "chhappan dashamlav do volt" is the number two, not "give"
+                or is_not_done(normalize_number_speech(t), checklist, self.tree.get("sop_hedge_words", []))):
+            return "no"
+        if is_bare_copula(t):
+            return "unclear"
+        unit = self._step_spec(s, self.steps[s.step_id])["unit"]
+        readback = f"Aapne {fmt(s.pending_value, unit)} bola"
+        if (is_yes(t) or is_yes(roman) or is_generic_yes(t)
+                or _span_match(item_predicate(readback), _keys(normalize_number_speech(t)))
+                or parse_reading(t, unit) is not None):  # the same value again ("haan 52 volt")
+            return "yes"
+        return "unclear"
+
     def _on_safety(self, s: Session, t: str) -> dict:
         checklist = self.tree["safety_checklist"]
         item = checklist[s.safety_index]
         hedges = self.tree.get("sop_hedge_words", [])
-        if not is_sop_yes(t, item, checklist, hedges):  # "kya key off hai?" is a question, not a confirmation
+        if self.classify_reply(s, t) != "yes":  # "kya key off hai?" is a question, not a confirmation
             reason = self._sop_not_confirmed_reason(t, item, checklist, hedges)
             s.record("safety_not_confirmed", item=item["id"], reason=reason)
             if reason == "unclassified":
@@ -1206,23 +1356,20 @@ class Engine:
     def _on_confirm_reading(self, s: Session, t: str) -> dict:
         step = self.steps[s.step_id]
         spec = self._step_spec(s, step)
-        if not is_no(t) and is_question(t):  # a question is neither yes nor no: the reading stays pending
+        kind = self.classify_reply(s, t)
+        if kind == "unclear" and not is_no(t) and is_question(t):  # neither yes nor no: the reading stays pending
             s.record("question_at_readback", heard=t, at="confirm_reading")
             return self._reply(s, self._repeat_prompt(s), "yes_no")
-        if not is_yes(t) and self._unclear_at_readback(t):  # "hmm", "achha", "ji": the reading stays pending
+        if kind == "unclear" and self._unclear_at_readback(t):  # "hmm", "achha", "hai": the reading stays pending
             s.record("readback_unclear", heard=t, at="confirm_reading")
             return self._readback_reask(s, self._repeat_prompt(s))
-        if not is_yes(t):
+        # A yes with any different number ("haanji 560 volt", "haan 56.2 se 58.8 volt") or a contradicting unit
+        # ("haan 56.2 ohm" at a volt reading) never confirms: the read-back is asked again.
+        bad = self._readback_mismatch(s, t)
+        if kind != "yes" and not (bad and (is_yes(t) or is_yes(_romanize(t)) or is_generic_yes(t))):
             s.pending_value = None
             s.state = "AWAIT_READING"
             return self._reply(s, "Theek hai, reading dobara bolo.", "reading")
-        # A yes with any different number ("haanji 560 volt", "haan 56.2 se 58.8 volt") or a contradicting unit
-        # ("haan 56.2 ohm" at a volt reading) never confirms: the read-back is asked again.
-        same = lambda v: v is not None and (v == s.pending_value or math.isclose(  # noqa: E731
-            v, s.pending_value, rel_tol=1e-9, abs_tol=1e-6))
-        heard = parse_reading(t, spec["unit"])
-        bad = [said for v, said in said_numbers(t, spec["unit"]) if not same(v)]  # logged as said: "5", not "5 volt"
-        bad += [fmt(heard, spec["unit"])] if heard is not None and not same(heard) else []
         if bad:
             s.record("reading_mismatch_at_readback", step=step["id"], heard=t,
                      pending=fmt(s.pending_value, spec["unit"]), heard_value=bad[0])
