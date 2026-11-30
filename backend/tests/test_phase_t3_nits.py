@@ -130,3 +130,27 @@ def test_filler_keeps_the_pending_value(state, t):
 def test_wrong_is_a_no_like_galat():
     from app.engine import is_no
     assert is_no("wrong") and is_no("galat")
+
+
+# ---- 3. the read-back re-ask never repeats an earlier lead (refusal, out-of-scope, class-first) ---------------
+REASK = "Main samjha nahi. Sirf haan ya nahi bolo. "
+
+
+@pytest.mark.parametrize("before", ["controller ka voltage kitna hai?", "aaj mausam kaisa hai",
+                                    "charger kitna hona chahiye?", "phir se bolo"])
+def test_reading_reask_is_the_lead_and_the_readback_only(before):
+    e, sid = _engine_at("CONFIRM_READING")
+    first = e.turn(sid, before)
+    assert first["say"].endswith("Aapne 56.2 volt bola. Sahi hai?"), first["say"]
+    r = e.turn(sid, "hmm")
+    assert r["say"] == REASK + "Aapne 56.2 volt bola. Sahi hai?", r["say"]
+
+
+@pytest.mark.parametrize("before", ["controller ka voltage kitna hai?", "aaj mausam kaisa hai",
+                                    "charger kitna hona chahiye?"])
+def test_class_reask_is_the_lead_and_the_readback_only(before):
+    e, sid = _engine_at("CONFIRM_CLASS")
+    first = e.turn(sid, before)
+    assert first["say"].endswith("Aapne 48 volt scooter bola. Sahi hai?"), first["say"]
+    r = e.turn(sid, "hmm")
+    assert r["say"] == REASK + "Aapne 48 volt scooter bola. Sahi hai?", r["say"]
