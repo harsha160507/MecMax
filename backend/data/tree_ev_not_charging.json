@@ -5,6 +5,10 @@
                       "charj", "chaarge", "चार्ज", "चार्जिंग", "चार्जर"],
   "high_voltage": true,
   "_contradicts_note": "Per checklist item: words for a state that contradicts the item (key on, MCB still connected, no gloves, just now). Semantic data the item text cannot give; matched in Roman and Devanagari by the engine's phonetic key, never a yes.",
+  "_sop_hedge_words_note": "Words that hedge or delay an SOP answer (maybe, later, wait, but): a reply holding one never confirms a checklist item. Matched in Roman and Devanagari by the engine's soft key. Verb forms that say not done (future, progressive, request) are grammar patterns in the engine, not listed here.",
+  "sop_hedge_words": ["shayad", "maybe", "baad mein", "baad me", "thodi der", "ruko", "rukiye", "ruk jao", "ek minute",
+                      "ek minat", "ek second", "lekin", "magar", "par", "lagta hai", "शायद", "बाद में", "थोड़ी देर",
+                      "रुको", "लेकिन", "मगर", "पर", "एक मिनट"],
   "safety_checklist": [
     {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?", "contradicts": ["on", "chalu"]},
     {"id": "mcb_off", "say": "Main battery MCB ya disconnect nikal diya hai?",
