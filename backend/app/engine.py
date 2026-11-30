@@ -229,6 +229,111 @@ def is_question(text: str) -> bool:
     return "?" in nt or _has_word(nt, QUESTION_WORDS) or _has_word(nt, INTERROGATIVE_WORDS)
 
 
+# ---- phonetic key: one spelling for Roman, Hinglish and Devanagari words ---------------------------------------
+# Character-level Devanagari -> Roman. A consonant carries its inherent "a" before another consonant or an
+# anusvara, never at the end of a word ("निकाल" -> "nikaal", "पहने" -> "pahane"); the nukta is dropped, so
+# "ऑफ़" and "ऑफ" both give "oph".
+_DEV_CONS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह",
+                     ["k", "kh", "g", "gh", "n", "ch", "chh", "j", "jh", "n", "t", "th", "d", "dh", "n", "t", "th",
+                      "d", "dh", "n", "p", "ph", "b", "bh", "m", "y", "r", "l", "v", "sh", "sh", "s", "h"]))
+_DEV_VOWELS = dict(zip("अआइईउऊऋएऐओऔऑऍ", ["a", "aa", "i", "ii", "u", "uu", "ri", "e", "ai", "o", "au", "o", "e"]))
+_DEV_MATRAS = dict(zip("\u093e\u093f\u0940\u0941\u0942\u0943\u0947\u0948\u094b\u094c\u0949\u0945",
+                       ["aa", "i", "ii", "u", "uu", "ri", "e", "ai", "o", "au", "o", "e"]))
+_NUKTA, _VIRAMA, _NASALS = "\u093c", "\u094d", "\u0901\u0902"
+
+
+def _romanize(text: str) -> str:
+    t = unicodedata.normalize("NFD", (text or "").lower()).translate(_DEV_DIGITS)
+    out, i = [], 0
+    while i < len(t):
+        ch = t[i]
+        if ch in _DEV_CONS:
+            out.append(_DEV_CONS[ch])
+            j = i + 1
+            while j < len(t) and t[j] == _NUKTA:
+                j += 1
+            nxt = t[j] if j < len(t) else ""
+            if nxt in _DEV_MATRAS:
+                out.append(_DEV_MATRAS[nxt])
+                j += 1
+            elif nxt == _VIRAMA:
+                j += 1
+            elif nxt in _DEV_CONS or (nxt and nxt in _NASALS):
+                out.append("a")
+            i = j
+            continue
+        if ch in "\u0964\u0965":  # danda: punctuation
+            out.append(" ")
+        elif "\u0900" <= ch <= "\u097f":  # independent vowel, stray matra, anusvara/chandrabindu; others dropped
+            out.append(_DEV_VOWELS.get(ch) or _DEV_MATRAS.get(ch) or ("n" if ch in _NASALS else ""))
+        else:
+            out.append(ch)
+        i += 1
+    return unicodedata.normalize("NFC", "".join(out))
+
+
+def _soft_key(word: str) -> str:
+    """Spelling fold that keeps words apart ("hai" != "haan"): ee -> i, oo -> u, a doubled letter counts once."""
+    return re.sub(r"(.)\1+", r"\1", word.replace("ee", "i").replace("oo", "u"))
+
+
+def _soft_tokens(text: str) -> list[str]:
+    return [_soft_key(w) for w in re.findall(r"[a-z0-9]+", _romanize(text))]
+
+
+def phonetic_key(word: str) -> str:
+    """The harder fold used for verbs and predicates: w/v, ph/f, iy/i, e/ai -> a, every h dropped.
+
+    "pehne", "pahne", "pehene", "पहने" -> "pana"; "pehen", "पहन" -> "pan"; "wait", "waait", "वेट" -> "vat";
+    "diya", "dia", "diye", "दिए" -> "dia"; "off", "ऑफ़" -> "of". Only ever applied to both sides alike."""
+    w = _soft_key(word).replace("w", "v").replace("ph", "f").replace("iy", "i")
+    w = w.replace("ai", "a").replace("e", "a").replace("h", "")
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+def _keys(text: str) -> list[str]:
+    return [k for k in (phonetic_key(w) for w in _soft_tokens(text)) if k]
+
+
+# Perfective light verbs in phonetic-key form, a pattern of the grammar (not a list of accepted replies).
+# A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
+_GENERIC_DONE = r"(?:kar[ld]ia?|oga?ya|kia)"
+# After a done form, a token that carries the verb on in a non-done form ("off kar do", "off karna hai").
+_CONTINUES = re.compile(r"(?:kar|kr|ja|ra|o$|do$|lo$|dana$|lana$)")
+
+
+def _span_match(pattern: str, keys: list[str]) -> bool:
+    """`pattern` matches whole tokens of the key sequence (joined or not), and the verb does not carry on."""
+    bounds = [0]
+    for k in keys:
+        bounds.append(bounds[-1] + len(k))
+    joined = "".join(keys)
+    rx = re.compile(pattern)
+    for a in range(len(keys)):
+        for b in range(a + 1, len(keys) + 1):
+            if rx.fullmatch(joined[bounds[a]:bounds[b]]) and not (b < len(keys) and _CONTINUES.match(keys[b])):
+                return True
+    return False
+
+
+def _has_run(tokens: list[str], phrase: str) -> bool:
+    return _contains_run(tokens, _soft_tokens(phrase))
+
+
+def is_generic_yes(text: str) -> bool:
+    """A yes word (YES_WORDS, matched in either script) or a bare perfective light verb ("kar liya", "हो गया")."""
+    soft = _soft_tokens(text)
+    return (is_yes(unicodedata.normalize("NFC", text.lower())) or any(_has_run(soft, w) for w in YES_WORDS)
+            or _span_match(_GENERIC_DONE, _keys(text)))
+
+
+def is_sop_yes(text: str, item: dict, checklist: list[dict]) -> bool:
+    """The reply confirms this checklist item: never on a no or a question; otherwise a generic yes."""
+    if is_no(unicodedata.normalize("NFC", text.lower())) or is_question(text):
+        return False
+    return is_generic_yes(text)
+
+
 def _load_number_words() -> tuple[dict[str, int], set[str], set[str], set[str]]:
     raw = json.loads((DATA_DIR / "hindi_numbers.json").read_text(encoding="utf-8"))
     nfc = lambda w: unicodedata.normalize("NFC", w.lower())  # noqa: E731
@@ -726,7 +831,7 @@ class Engine:
     def _on_safety(self, s: Session, t: str) -> dict:
         checklist = self.tree["safety_checklist"]
         item = checklist[s.safety_index]
-        if not is_yes(t) or is_question(t):  # "kya key off hai?" is a question, not a confirmation
+        if not is_sop_yes(t, item, checklist):  # "kya key off hai?" is a question, not a confirmation
             s.record("safety_not_confirmed", item=item["id"])
             return self._reply(s, "Jab tak ye confirm nahi hota, main aage ke steps nahi bataunga. " + item["say"],
                                "yes_no")
