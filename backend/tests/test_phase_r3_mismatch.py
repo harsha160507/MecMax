@@ -69,7 +69,9 @@ def test_yes_with_unsupported_class_refuses(t):
     assert sess.class_confirmed and sess.vehicle_class == "48V" and r["state"] == "AWAIT_READING", r["say"]
 
 
-@pytest.mark.parametrize("t", ["haan", "haanji", "हाँ", "haan 48 volt", "haan 48 volt hi hai", "हाँ 48 वोल्ट"])
+@pytest.mark.parametrize("t", ["haan", "haanji", "हाँ", "haan 48 volt", "haan 48 volt hi hai", "हाँ 48 वोल्ट",
+                               # A bare number with another unit or no unit is not a class (review finding A).
+                               "haan 5 minute ho gaya", "haan 48 volt scooter hai 2 saal purana"])
 def test_yes_with_same_class_confirms(t):
     e, s = drive(SOP)
     r = e.turn(s.id, t)
@@ -101,6 +103,12 @@ READING_MISMATCH = [
     ("CR1", "haan chhappan volt"),   # normalize_number_speech -> "haan 56 volt"; 56 != 56.2
     ("CR1", "हाँ छप्पन वोल्ट"),       # -> 56
     ("CR2", "haan 2 ohm"), ("CR2", "haan 20 ohm"),
+    # Every number in the line counts, not only the first (review finding B).
+    ("CR1", "haan pehle 56.2 tha ab 60"), ("CR1", "haan 56.2 se 58.8 volt"),
+    ("CR1", "haan 5 minute ho gaya"), ("CR1", "haan do minute"),
+    # A unit word that contradicts the pending unit is a mismatch (review finding C).
+    ("CR1", "haan 56.2 ohm"), ("CR1", "haan 56.2 kilovolt"), ("CR1", "haan 56.2 milivolt"),
+    ("CR1", "haan 56.2 millivolt"), ("CR2", "haan 0.2 volt"), ("CR2", "haan 0.2 kilo ohm"),
 ]
 BASE = {"CR1": CR1, "CR2": CR2}
 PENDING = {"CR1": 56.2, "CR2": 0.2}
@@ -132,6 +140,7 @@ READING_SAME = [
     ("CR1", "haan"), ("CR1", "haanji"), ("CR1", "हाँ"), ("CR1", "haan 56.2"), ("CR1", "haan 56.2 volt"),
     ("CR1", "haanji 56.2 volt hai"), ("CR1", "हाँ 56.2 वोल्ट"), ("CR1", "haan chhappan dashamlav do volt"),
     ("CR2", "haan"), ("CR2", "haan 0.2 ohm"),
+    ("CR1", "haan 56.2 volt hai"), ("CR1", "हाँ ५६.२ वोल्ट"), ("CR1", "haan 56.2 V"),
 ]
 
 

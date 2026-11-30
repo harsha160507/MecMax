@@ -368,6 +368,31 @@ def parse_reading(text: str, unit: str) -> float | None:
     return value
 
 
+_SAID_UNITS = {"v": "V", "volt": "V", "volts": "V", "ohm": "ohm", "ohms": "ohm", "ω": "ohm",  # text is lowercased: Ω -> ω
+               "mv": "mV", "milivolt": "mV", "millivolt": "mV", "millivolts": "mV", "kv": "kV", "kilovolt": "kV",
+               "kohm": "kohm", "kiloohm": "kohm", "kilo-ohm": "kohm", "kω": "kohm"}
+# A said unit -> the factor into the spec's unit; a unit missing here contradicts the spec's unit.
+_UNIT_FACTORS = {"V": {None: 1.0, "V": 1.0}, "ohm": {None: 1.0, "ohm": 1.0, "kohm": 1000.0},
+                 "kohm": {None: 1.0, "kohm": 1.0, "ohm": 0.001}}
+
+
+def said_numbers(text: str, unit: str) -> list[tuple[float | None, str]]:
+    """Every number in the line as (value in the spec's unit, or None if its unit word contradicts it; as said)."""
+    t = normalize_number_speech((text or "").lower())
+    t = re.sub(r"\d{1,3}(?:,\d{2})*,\d{3}(?![\d,])", lambda g: g.group(0).replace(",", ""), t)
+    out: list[tuple[float | None, str]] = []
+    for m in re.finditer(r"(?:(-|−|minus|ऋण)\s*)?(\d+(?:[.,]\d+)?)\s*([^\s\d]*)\s*([^\s\d]*)", t):
+        value = float(m.group(2).replace(",", ".")) * (-1 if m.group(1) else 1)
+        w1, w2 = m.group(3), m.group(4)
+        if w1 in ("k", "kilo"):  # "kilo ohm", "kilo volt", or a bare "k" (kilo-ohm)
+            said = "kV" if w2 in ("v", "volt", "volts") else "kohm"
+        else:
+            said = _SAID_UNITS.get(w1)
+        factor = _UNIT_FACTORS.get(unit, {None: 1.0, unit: 1.0}).get(said)
+        out.append((None if factor is None else value * factor, f"{m.group(2)} {said or ''}".strip()))
+    return out
+
+
 def fmt(value: float, unit: str) -> str:
     if math.isinf(value):
         return "open circuit"
@@ -389,15 +414,16 @@ class Corpus:
                 return spec
         return None
 
-    def detect_class(self, text: str, bare_number: bool = False) -> str | None:
+    def detect_class(self, text: str, bare_number: bool = False, named_only: bool = False) -> str | None:
         """Return a supported class id ("48V"), "UNSUPPORTED", or None if no class was named.
 
         At intake (bare_number=False) another '<n> volt' only counts as a class when a vehicle word
         follows it ("72 volt scooter"), so a reading said early ("charger 56 volt de raha") is not a class.
-        In ASK_CLASS (bare_number=True) a bare number is the answer ("48", "72").
+        In ASK_CLASS (bare_number=True) a bare number is the answer ("48", "72"). With named_only, only a number
+        with volt ("72 volt") counts, so "haan 5 minute ho gaya" at the class read-back names no class.
         """
         toks = normalize_number_speech((text or "").lower()).split()
-        cands = self._class_candidates(toks, bare_number)
+        cands = self._class_candidates(toks, bare_number, named_only)
         # "48 volt nahi, 60 volt hai": a supported candidate directly followed by a negation is dropped.
         # Hindi also negates the verb after the noun ("e-rickshaw nahi chal raha"), so the unsupported marker
         # is dropped only for a correction, where a supported class comes right after the negation
@@ -416,7 +442,8 @@ class Corpus:
             return live.pop()
         return None  # nothing named, or ambiguous ("48 ya 60"): ask again rather than guess
 
-    def _class_candidates(self, toks: list[str], bare_number: bool) -> list[tuple[str, int, int]]:
+    def _class_candidates(self, toks: list[str], bare_number: bool,
+                          named_only: bool = False) -> list[tuple[str, int, int]]:
         """Every class named in the tokens, as (class id or "UNSUPPORTED", start index, index just after it)."""
         out: list[tuple[str, int, int]] = []
         used: set[int] = set()
@@ -455,7 +482,8 @@ class Corpus:
             value = num_v.group(1) if num_v else tok
             volt_word = not num_v and i + 1 < len(toks) and toks[i + 1] in ("v", "volt", "volts")
             end = i + 2 if volt_word else i + 1
-            if bare_number or ((num_v or volt_word) and about_vehicle(i, end)):
+            if (bare_number and (not named_only or num_v or volt_word)) or ((num_v or volt_word)
+                                                                            and about_vehicle(i, end)):
                 out.append((by_volts.get(value, "UNSUPPORTED"), i, end))
         return out
 
@@ -719,7 +747,7 @@ class Engine:
             return self._reply(s, self._class_readback(s), "yes_no")
         # A question or a yes naming another class ("haan 72 volt") takes the reject/switch path below.
         if (is_yes(t) and not is_question(t)
-                and self.corpus.detect_class(t, bare_number=True) in (None, s.vehicle_class)):
+                and self.corpus.detect_class(t, bare_number=True, named_only=True) in (None, s.vehicle_class)):
             s.class_confirmed = True
             s.record("vehicle_class_confirmed", vehicle_class=s.vehicle_class)
             return self._start_step(s, self.tree["steps"][0]["id"], prefix=f"Theek hai, {self._class_say(s)}. ")
@@ -760,11 +788,16 @@ class Engine:
             s.pending_value = None
             s.state = "AWAIT_READING"
             return self._reply(s, "Theek hai, reading dobara bolo.", "reading")
-        heard = parse_reading(t, spec["unit"])  # a yes with a different number ("haanji 560 volt") never confirms
-        if heard is not None and not (heard == s.pending_value or math.isclose(heard, s.pending_value,
-                                                                                rel_tol=1e-9, abs_tol=1e-6)):
+        # A yes with any different number ("haanji 560 volt", "haan 56.2 se 58.8 volt") or a contradicting unit
+        # ("haan 56.2 ohm" at a volt reading) never confirms: the read-back is asked again.
+        same = lambda v: v is not None and (v == s.pending_value or math.isclose(  # noqa: E731
+            v, s.pending_value, rel_tol=1e-9, abs_tol=1e-6))
+        heard = parse_reading(t, spec["unit"])
+        bad = [fmt(heard, spec["unit"])] if heard is not None and not same(heard) else []
+        bad += [said for v, said in said_numbers(t, spec["unit"]) if not same(v)]
+        if bad:
             s.record("reading_mismatch_at_readback", step=step["id"], heard=t,
-                     pending=fmt(s.pending_value, spec["unit"]), heard_value=fmt(heard, spec["unit"]))
+                     pending=fmt(s.pending_value, spec["unit"]), heard_value=bad[0])
             return self._reply(s, self._repeat_prompt(s), "yes_no")
         value = s.pending_value
         ok = spec["min"] <= value <= spec["max"]
