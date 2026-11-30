@@ -354,7 +354,7 @@ _ERGATIVE = re.compile(r"(?:mai|ma|me|ham|hum|tum|ap|aap|us|un|unho|inho)a?n?ne"
 _LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|og(?:a?y[ai]|ai))"
 _COPULA_KEY = r"(?:a|an)?"  # hai / hain
 # A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
-_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai)|ua)"  # hua / हुआ ("pura hua")
+_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai)|pura?ua)"  # "pura hua" / "पूरा हुआ"; a bare "hua" names no completion
 # After a done form, a later bare light verb leaves it unfinished ("off kar", "off ho ..."); the not-done aspect
 # forms ("off kar do", "off karna hai", "off ho jayega") are caught anywhere by is_not_done.
 _CONTINUES = re.compile(r"kar|kr|o|ja|ra")
@@ -590,21 +590,44 @@ def _skeleton(word: str) -> str:
     return re.sub(r"(.)+", r"", re.sub(r"[aeiouy~]", "", k))
 
 
+# Spoken English letter names, so an acronym in an item's text ("MCB") also matches its spelling in Devanagari
+# ("एमसीबी" -> "emasiibii") or as separate letters ("M C B"). An alphabet, not a list of replies.
+_LETTER_NAMES = dict(zip("abcdefghijklmnopqrstuvwxyz",
+                         ["e", "bi", "si", "di", "i", "ef", "ji", "ech", "ai", "je", "ke", "el", "em", "en", "o", "pi",
+                          "kyu", "ar", "es", "ti", "yu", "vi", "dablyu", "eks", "vai", "zed"]))
+
+
+def _short_skeleton(word: str) -> str:
+    """A one-consonant skeleton ("key" -> "k") also keeps the word's final vowel sound, so the postpositions "ke",
+    "ka", "ko" are not the key; "key", "की" ("kii") are ("k:i")."""
+    sk = _skeleton(word)
+    if len(sk) != 1:
+        return sk
+    w = _soft_key(_romanize(word))
+    return sk + ":" + ("i" if re.search(r"(?:ey|i|y)$", w) else w[-1:])
+
+
 def _object_skeletons(say: str) -> set[str]:
-    """Skeletons of the nouns an item's question is about (the same words as item_objects)."""
+    """Skeletons of the nouns an item's question is about: up to three words before the predicate (one more than
+    item_objects, so "battery" in "Main battery MCB ya disconnect" counts), an acronym also by its letter names."""
+    acronyms = {w.lower() for w in re.findall(r"(?<![A-Za-z])[A-Z]{2,4}(?![A-Za-z])", say)}
     words = _tokens(say.split(":", 1)[-1])
     while words and words[-1] in COPULA_TOKENS:
         words.pop()
     light = len(words) > 1 and re.fullmatch(_LIGHT_DONE, phonetic_key(_soft_key(words[-1])))
     words = words[:-2] if light else words[:-1]
     objs: list[str] = []
-    while words and len(objs) < 2:
+    taken = 0
+    while words and taken < 3:
         w = words.pop()
         if w in ("ya", "aur", "or"):
             continue
         if normalize_number_speech(w).isdigit():
             break
-        objs.append(_skeleton(w))
+        taken += 1
+        objs.append(_short_skeleton(w))
+        if w in acronyms:
+            objs.append(_skeleton("".join(_LETTER_NAMES[c] for c in w)))
     return {o for o in objs if o}
 
 
@@ -612,12 +635,23 @@ def _names_skeleton(text: str, skeletons: set[str], min_len: int = 1) -> bool:
     """A word of the reply has one of these object skeletons. A clause-final light-verb form ("kiya", "की") is the
     verb, not a noun with the same skeleton ("key" / "की"); followed by more words ("की कर दिया") it is the noun."""
     words = [w for w in re.findall(r"[a-z0-9]+", _romanize(text)) if not _ERGATIVE.fullmatch(_soft_key(w))]
+    # Spelled-out letters ("M C B") are one acronym.
+    merged: list[str] = []
+    in_run = False
+    for w in words:
+        letter = len(w) == 1 and w.isalpha()
+        if letter and in_run:
+            merged[-1] += w
+        else:
+            merged.append(w)
+        in_run = letter or (in_run and letter)
+    words = merged
     keys = [phonetic_key(_soft_key(w)) for w in words]
     for i, w in enumerate(words):
-        sk = _skeleton(w)
-        if len(sk) < min_len or sk not in skeletons:
+        sk = _short_skeleton(w)
+        if len(sk.split(":")[0]) < min_len or sk not in skeletons:
             continue
-        if len(sk) == 1 and not keys[i].startswith(sk):  # "ok" is not "key": a one-consonant noun starts with it
+        if ":" in sk and not keys[i].startswith(sk[0]):  # "ok" is not "key": a one-consonant noun starts with it
             continue
         if re.fullmatch(_LIGHT_DONE, keys[i]) and all(re.fullmatch(_COPULA_KEY, k) for k in keys[i + 1:]):
             continue  # the clause-final verb ("kiya maine", "किया है"), not the noun
@@ -1186,7 +1220,12 @@ class Engine:
         own_objs = item_objects(item["say"])
         other_objs = {o for c in checklist if c is not item for o in item_objects(c["say"])} - own_objs
         own_sk = _object_skeletons(item["say"])
-        other_sk = {o for c in checklist if c is not item for o in _object_skeletons(c["say"])} - own_sk
+        # A word of this item's own question ("disconnect" in "Disconnect ke baad ... wait kiya") is not another
+        # item's object here: the mechanic is repeating the question.
+        # (Content words only: "ke" in it must not hide the key, skeleton "k".)
+        own_words = {sk for w in re.findall(r"[a-z0-9]+", item["say"].lower()) if len(sk := _skeleton(w)) >= 3}
+        other_sk = {o for c in checklist if c is not item for o in _object_skeletons(c["say"])} - own_sk - own_words
+        other_objs -= set(_keys(item["say"]))
         names_own = _names_object(keys, own_objs) or _names_skeleton(t, own_sk, min_len=2)
         if (_names_object(keys, other_objs) or _names_skeleton(t, other_sk)) and not names_own:
             return "unclear"
@@ -1203,6 +1242,26 @@ class Engine:
         bad = [said for v, said in said_numbers(t, unit) if not same(v)]  # logged as said: "5", not "5 volt"
         return bad + ([fmt(heard, unit)] if heard is not None and not same(heard) else [])
 
+    def _readback_words_only(self, s: Session, t: str, unit: str) -> bool:
+        """A reply that states a number uses only the read-back's own words around it: the prompt's words (value,
+        unit, "bola", "sahi", "hai", in either script), a yes word, a pronoun subject, the emphatic "hi". Any other
+        word next to the number (another unit, "lagbhag", "ke aas paas", "AC") makes it no read-back answer."""
+        toks = _tokens(normalize_number_speech(t))
+        if not any(_LITERAL_NUM.match(w) for w in toks):
+            return True
+        prompt = f"Aapne {fmt(s.pending_value, unit)} bola. Sahi hai?"
+        allowed = set(_soft_tokens(prompt)) | set(_soft_tokens(to_spoken(prompt))) | {"hi"}
+        allowed |= set(_soft_tokens(normalize_number_speech(to_spoken(prompt))))
+        for w in toks:
+            if _LITERAL_NUM.match(w) or w in STEP_UNIT_TOKENS.get(unit, set()) or w in BARE_ANSWER_TOKENS:
+                continue  # (a no word never gets here: the no check comes first)
+            if all(x in allowed or _ERGATIVE.fullmatch(x) for x in _soft_tokens(w)):
+                continue
+            if is_yes(w) or is_yes(_romanize(w)):
+                continue
+            return False
+        return True
+
     def _classify_readback(self, s: Session, t: str) -> str:
         checklist = self.tree["safety_checklist"]
         if not _soft_tokens(t) or is_question(t):
@@ -1217,9 +1276,14 @@ class Engine:
         if is_bare_copula(t):
             return "unclear"
         unit = self._step_spec(s, self.steps[s.step_id])["unit"]
+        if not self._readback_words_only(s, t, unit):  # "52 amp", "lagbhag 52", "52 volt AC": not the read-back
+            return "unclear"
         readback = f"Aapne {fmt(s.pending_value, unit)} bola"
+        # The read-back's own verb ("bola") is a yes only with its subject ("maine bola"): a bare "bola" may be the
+        # question "bola?" with the "?" lost by the ASR.
+        said_by_me = any(_ERGATIVE.fullmatch(w) for w in _soft_tokens(t))
         if (is_yes(t) or is_yes(roman) or is_generic_yes(t)
-                or _span_match(item_predicate(readback), _keys(normalize_number_speech(t)))
+                or (said_by_me and _span_match(item_predicate(readback), _keys(normalize_number_speech(t))))
                 or parse_reading(t, unit) is not None):  # the same value again ("haan 52 volt")
             return "yes"
         return "unclear"
