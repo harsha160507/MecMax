@@ -40,6 +40,18 @@ Run a single server process (one uvicorn worker): sessions live in memory, cappe
 
 ## Known limits
 
+- **Vehicles:** 48 V and 60 V e-scooters only, with one symptom (not charging). 72 V scooters, e-rickshaws and everything else are refused.
+- **Data:** the corpus is the fictional DS-1 sample (values invented, licence for public material not yet confirmed). When Mecmax says "verified spec" or "verified data" in a refusal, it means a cited corpus entry, not a checked OEM manual.
+- **Voice:** the voice is the browser's own speech (Chrome or Edge, `hi-IN`; a browser with no Hindi voice may stay silent, but every reply is also on screen). No recorded clips are in the repo yet; only an empty slot for one sample customer-note recording. The Sarvam voice is built but not yet heard live (no credits). On a phone the mic needs HTTPS.
+- **The SOP checklist is a self-declaration:** each item is the mechanic's spoken yes, logged with a timestamp. Mecmax does not check that the key is off or the MCB is out.
+
+Open input-handling gaps (none speaks an uncited number):
+
+- **English number words act as a plain yes.** "haan sixty volt" at the 56.2 V read-back confirms 56.2 V, and "haan seventy two volt" at the 48 V class read-back confirms 48 V. Hindi number words and digits are checked.
+- **A yes with a number at an SOP checklist item still confirms it.** "haanji 72 volt" at "ignition key off hai?" confirms that item.
+- **"haan 2 baar check kiya" at the class read-back is refused as a vehicle class.** Safe (nothing is confirmed), but the wording is wrong.
+- **"haan phir se bolo" at a read-back confirms** instead of repeating the prompt.
+
 Every reading is range-checked and then read back ("Aapne 56.2 volt bola, sahi hai?") before it is compared, so these are caught at the read-back step:
 
 - **Number words used as filler become readings.** "Ek minute ruko" while a reading is expected is heard as "1 volt" and read back. The mechanic says "nahi" and repeats the reading. (Test: `test_bug_filler_number_word_becomes_reading`, xfail.)
