@@ -41,7 +41,7 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1G), followed by Phase R and Phase R2 (below). Commits are local on `claude/project-thread-6htb45`; the remote branch ends at the cleanup commit `e71242a`, and nothing after it is pushed. Suite: `1196 passed, 3 xfailed` (after Phase R2, below). Older suite counts in this file are the counts at the time of each sub-phase.
+Phase 1 is built in sub-phases (1A–1G), followed by Phase R, R2 and R3 (below). Commits are local on `claude/project-thread-6htb45`; the remote branch ends at the cleanup commit `e71242a`, and nothing after it is pushed. Suite: `1263 passed, 3 xfailed` (after Phase R3, below). Older suite counts in this file are the counts at the time of each sub-phase.
 
 | Sub-phase | Items | Status |
 |---|---|---|
@@ -116,9 +116,11 @@ Three fixes, run one at a time with their own Tester (failing tests first), Fixe
 How a question is spotted: a "?" or a question word (the spec question words plus kya, kyun, kaise, kaun, kaunsa, kahan, kab and their Devanagari). New log kind `question_at_readback`.
 
 Phase R2 still open (none was caused by R2):
-- **A yes followed by a different value still confirms the old one:** at the 48 V class read-back "haan 60 volt", "haan 72 volt", "haanji e-rickshaw hai" confirm 48 V; at the 56.2 V read-back "haan 72 volt", "haanji 560 volt" confirm 56.2 V; at an SOP item "haanji 72 volt" confirms it; "haan phir se bolo" at a read-back confirms instead of repeating. Same with "haan" before R2. Worth fixing next (safety: 72 V should be refused).
+- ~~A yes followed by a different value confirms the old one~~ at the class and reading read-backs: fixed in Phase R3 (below). Still open: at an SOP item "haanji 72 volt" confirms it; "haan phir se bolo" at a read-back confirms instead of repeating.
 - **Side effect of the question rule:** a yes with a question word ("haan sahi hai, ab kya karna hai", "haan key off kar di, ab kya?") no longer confirms; Mecmax asks again and a plain "haan" confirms. Safe, but costs one extra turn.
 - Bare "ji"/"जी" at a read-back still acts as a no (reading dropped, class cleared); not changed on purpose.
+
+**Phase R3 (30 Nov), a yes with a different value never confirms the old one** (`9043327`, review fixes `e4fd0dd`, `cfbe776`; Tester, Fixer, Reviewer; not pushed; suite `1196` → `1263 passed, 3 xfailed`): at the 48 V class read-back "haan 72 volt", "haan 72", "हाँ ७२ वोल्ट", "haanji e-rickshaw hai": 48 V confirmed → class refusal, class cleared; "haan 60 volt", "haan 60" → 60 V read-back. At the 56.2 V read-back "haanji 560 volt", "हाँजी 560 वोल्ट", "haan 56.2 se 58.8 volt", "haan 56.2 ohm": confirmed → read-back asked again, reading kept (log kind `reading_mismatch_at_readback`). "haan", "haanji", "haan 48 volt", "haan 56.2", "haan 5 minute ho gaya" (class read-back) still confirm. Still open: English number words ("haan sixty volt") act as a plain yes; "haan 2 baar check kiya" at the class read-back is refused as a class (safe, wrong wording).
 
 1F review fixes (29 Nov), one commit each, not pushed, suite `440 passed, 3 xfailed`:
 - `3c3790a` N1: in CONFIRM_CLASS, a spec question naming another class (72 V, e-rickshaw, or the other supported class) clears the class, logs `vehicle_class_cleared` and asks the class question again, so a "haan" can no longer confirm the old class. Tests: `backend/tests/test_1f_n1.py`.
