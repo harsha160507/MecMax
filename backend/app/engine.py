@@ -61,14 +61,13 @@ ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
 BARE_COPULA_REPLY = "Pura jawab bolo. "
 # Phase T3, at an SOP checklist item. A no / not-done reply gets the item's own "if_no" instruction (tree data)
 # and the item again; an unclassified reply gets this re-ask; a question gets the lead below, the instruction and the
-# item. A yes/no word here is mid-prompt, never the tail, so it can never make a real "haan"/"nahi" an echo.
+# item. The same re-ask lead is used at the class and reading read-backs (filler keeps the pending value). A yes/no
+# word here is mid-prompt, never the tail, so it can never make a real bare "haan"/"nahi" an echo.
 SOP_REASK_LEAD = "Main samjha nahi. Sirf haan ya nahi bolo. "
 SOP_QUESTION_LEAD = "Ye SOP safety checklist ka step hai. "
 SOP_LOCK_LINE = "Tab tak aage ke steps nahi bataunga. "
 NOT_REPEATED_LEAD = "Dhyan se suniye. "
-# The same re-ask at a class or reading read-back: the pending class or reading is kept.
-READBACK_REASK_LEAD = SOP_REASK_LEAD
-CLASS_FIRST_LEAD = "Pehle vehicle class confirm karo. "
+SOP_COMPLETE_LEAD = "Shukriya, SOP checklist complete. "
 # A request to hear the current prompt again ("phir se bolo", "kya bola?"): never an answer, never a reading.
 REPEAT_WORDS = ["phir se", "fir se", "phirse", "firse", "dobara bolo", "dubara bolo", "dobara batao", "dubara batao",
                 "ek baar aur", "ek baar phir", "ek bar aur", "ek bar phir", "repeat", "kya bola", "kya kaha",
@@ -1001,7 +1000,7 @@ class Engine:
             # Every DS-1 number is for a supported scooter, so none is spoken before the class is confirmed,
             # including the class-independent fuse/thermistor/aux values (never for an e-rickshaw).
             if s.state == "CONFIRM_CLASS":
-                return self._reply(s, CLASS_FIRST_LEAD + self._class_readback(s), "yes_no",
+                return self._reply(s, "Pehle vehicle class confirm karo. " + self._class_readback(s), "yes_no",
                                    notice="withheld")
             if not s.class_confirmed:
                 if spec.get("vehicle_class"):
@@ -1078,7 +1077,7 @@ class Engine:
         if s.safety_index < len(checklist):
             return self._reply(s, checklist[s.safety_index]["say"], "yes_no")
         s.record("safety_checklist_complete")
-        return self._after_safety(s, prefix="Shukriya, SOP checklist complete. ")
+        return self._after_safety(s, prefix=SOP_COMPLETE_LEAD)
 
     @staticmethod
     def _sop_not_confirmed_reason(t: str, item: dict, checklist: list[dict], hedges: list[str]) -> str:
@@ -1158,16 +1157,12 @@ class Engine:
                 and not is_not_done(t, self.tree["safety_checklist"], self.tree.get("sop_hedge_words", [])))
 
     def _readback_reask(self, s: Session, readback: str) -> dict:
-        """'Answer yes or no', then the read-back as it was last said (its lead too: "Shukriya, SOP checklist
-        complete. Aapne 48 volt scooter bola. Sahi hai?"), never word for word the previous reply."""
+        """'Answer yes or no', then the read-back alone, never word for word the previous reply. No earlier lead is
+        said again (a refusal, the out-of-scope line, a spec answer), except the SOP-complete line the class
+        read-back was first asked with ("Shukriya, SOP checklist complete. Aapne 48 volt scooter bola. Sahi hai?")."""
         last = next((e["text"] for e in reversed(s.log) if e["kind"] == "said"), "")
-        leads = (NOT_REPEATED_LEAD, READBACK_REASK_LEAD, ECHO_REPLY, REPEAT_LEAD, CLASS_FIRST_LEAD)
-        while any(last.startswith(lead) for lead in leads):  # earlier re-ask leads are not said again
-            last = last[len(next(lead for lead in leads if last.startswith(lead))):]
-        # A lead holding a number (a spec answer) is never said again here: it would lose its citation.
-        prompt = (last if last.endswith(readback) and not has_literal_digits(last[:-len(readback)])
-                  else readback)
-        return self._reply(s, self._not_repeated(s, READBACK_REASK_LEAD + prompt), "yes_no")
+        prompt = SOP_COMPLETE_LEAD + readback if last.endswith(SOP_COMPLETE_LEAD + readback) else readback
+        return self._reply(s, self._not_repeated(s, SOP_REASK_LEAD + prompt), "yes_no")
 
     def _parses_as_reading(self, s: Session, t: str, prompts: tuple[str | None, ...]) -> bool:
         """At AWAIT_READING only: the line is a bare reading of the current step, so it is never an echo.
