@@ -41,7 +41,7 @@ In priority order. Each item ships with tests in `backend/tests/`. Run `/review`
 
 ### Status (29 Nov 2026)
 
-Phase 1 is built in sub-phases (1A–1F). Commits are local on `dev`; only the cleanup commit `e71242a` is pushed. Suite: `1028 passed, 3 xfailed` (after Phase R, below).
+Phase 1 is built in sub-phases (1A–1G), followed by Phase R and Phase R2 (below). Commits are local on `dev`; the remote branch ends at the cleanup commit `e71242a`, and nothing after it is pushed. Suite: `1196 passed, 3 xfailed` (after Phase R2, below). Older suite counts in this file are the counts at the time of each sub-phase.
 
 | Sub-phase | Items | Status |
 |---|---|---|
