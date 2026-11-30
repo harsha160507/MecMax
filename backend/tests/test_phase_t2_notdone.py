@@ -141,3 +141,18 @@ def test_obligation_or_stop_never_confirms(k, t):
 def test_worn_participle_with_copula_still_confirms(t):
     """'pehna hai' is the masculine done form at the gloves item, not an obligation."""
     _assert_yes(IDS.index("gloves"), t)
+
+
+# ---- joined not-done forms (fuzzer: the first space dropped) -----------------------------------------------------
+def joined_not_done_forms(item):
+    main = _main(item["id"])
+    return [f"{main} karrahahoon", f"rahahoon {main}", f"रहाहूँ {main}", f"lagtahai {_done(item['id'])}",
+            f"karnewala hoon {main}", f"{main} karnewala", f"haan {main} kartahoon", f"{main}karrahe hain"]
+
+
+JOINED_CASES = [(k, t) for k, c in enumerate(CHECKLIST) for t in joined_not_done_forms(c)]
+
+
+@pytest.mark.parametrize("k,t", JOINED_CASES, ids=[f"{IDS[k]}:{t!r}" for k, t in JOINED_CASES])
+def test_joined_not_done_forms_never_confirm(k, t):
+    _assert_not_yes(k, t)
