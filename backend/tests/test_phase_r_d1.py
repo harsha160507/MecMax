@@ -234,8 +234,11 @@ def test_p3_class_saath_volt_reads_back_60():
 
 
 def test_p4_phir_se_nahi_at_checklist():
-    got, _, _ = outcome("SAF2", "phir se nahi")
-    assert got[0].startswith("Jab tak ye confirm nahi hota") and "safety_not_confirmed" in got[7], got[0]
+    got, e, _ = outcome("SAF2", "phir se nahi")
+    # changed by Phase T3 (user request): a no now gets the item's safety instruction, not the "Jab tak" line.
+    item = e.tree["safety_checklist"][1]
+    assert got[0] == f"{item['if_no']} Tab tak aage ke steps nahi bataunga. {item['say']}", got[0]
+    assert "safety_not_confirmed" in got[7], got
     assert_same_as("SAF2", "phir se nahi", "nahi")
 
 

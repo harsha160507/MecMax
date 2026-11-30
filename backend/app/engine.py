@@ -56,6 +56,13 @@ RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
 # No yes/no word in it, so the mechanic's real "haan" next is never a run of this reply (T3 owns the wording).
 BARE_COPULA_REPLY = "Pura jawab bolo. "
+# Phase T3, at an SOP checklist item. A no / not-done reply gets the item's own "if_no" instruction (tree data)
+# and the item again; an unclassified reply gets this re-ask; a question gets the lead below, the instruction and the
+# item. A yes/no word here is mid-prompt, never the tail, so it can never make a real "haan"/"nahi" an echo.
+SOP_REASK_LEAD = "Main samjha nahi. Sirf haan ya nahi bolo. "
+SOP_QUESTION_LEAD = "Ye SOP safety checklist ka step hai. "
+SOP_LOCK_LINE = "Tab tak aage ke steps nahi bataunga. "
+NOT_REPEATED_LEAD = "Dhyan se suniye. "
 # A request to hear the current prompt again ("phir se bolo", "kya bola?"): never an answer, never a reading.
 REPEAT_WORDS = ["phir se", "fir se", "phirse", "firse", "dobara bolo", "dubara bolo", "dobara batao", "dubara batao",
                 "ek baar aur", "ek baar phir", "ek bar aur", "ek bar phir", "repeat", "kya bola", "kya kaha",
@@ -882,7 +889,7 @@ class Engine:
         if s.state == "SAFETY" and is_bare_copula(t):
             item = self.tree["safety_checklist"][s.safety_index]
             s.record("safety_not_confirmed", item=item["id"], reason="bare_copula")
-            return self._reply(s, BARE_COPULA_REPLY + item["say"], "yes_no")
+            return self._reply(s, self._not_repeated(s, BARE_COPULA_REPLY + item["say"]), "yes_no")
 
         # Echo defence: with auto re-listen the mic can hear Mecmax's own prompt. Never let it count as a
         # confirmation or a reading. (INTAKE and ASK_CLASS are left out: genuine answers there repeat the prompt's
@@ -1044,16 +1051,39 @@ class Engine:
     def _on_safety(self, s: Session, t: str) -> dict:
         checklist = self.tree["safety_checklist"]
         item = checklist[s.safety_index]
-        if not is_sop_yes(t, item, checklist, self.tree.get("sop_hedge_words", [])):  # "kya key off hai?" is a question, not a confirmation
-            s.record("safety_not_confirmed", item=item["id"])
-            return self._reply(s, "Jab tak ye confirm nahi hota, main aage ke steps nahi bataunga. " + item["say"],
-                               "yes_no")
+        hedges = self.tree.get("sop_hedge_words", [])
+        if not is_sop_yes(t, item, checklist, hedges):  # "kya key off hai?" is a question, not a confirmation
+            reason = self._sop_not_confirmed_reason(t, item, checklist, hedges)
+            s.record("safety_not_confirmed", item=item["id"], reason=reason)
+            if reason == "unclassified":
+                say = SOP_REASK_LEAD + item["say"]
+            elif reason == "question":  # the item's own safety instruction (tree data), then the item again
+                say = f"{SOP_QUESTION_LEAD}{item['if_no']} {item['say']}"
+            else:  # a no, a not-done form, a contradicting state or another value: the instruction and the lock
+                say = f"{item['if_no']} {SOP_LOCK_LINE}{item['say']}"
+            return self._reply(s, self._not_repeated(s, say), "yes_no")
         s.record("safety_confirmed", item=item["id"], note="spoken self-declaration, not verification")
         s.safety_index += 1
         if s.safety_index < len(checklist):
             return self._reply(s, checklist[s.safety_index]["say"], "yes_no")
         s.record("safety_checklist_complete")
         return self._after_safety(s, prefix="Shukriya, SOP checklist complete. ")
+
+    @staticmethod
+    def _sop_not_confirmed_reason(t: str, item: dict, checklist: list[dict], hedges: list[str]) -> str:
+        """Why a reply at a checklist item is not a yes. A contradicting state ("key on hai") or another value
+        ("3 minute") gets the instruction like a no; anything else that is not a question is unclassified."""
+        if is_question(t):
+            return "question"
+        if is_sop_negation(t):
+            return "no"
+        if is_not_done(t, checklist, hedges):
+            return "not_done"
+        if any(_has_run(_soft_tokens(t), c) for c in item.get("contradicts", [])):
+            return "contradicts"
+        if not _values(t) <= _values(item["say"]):
+            return "other_value"
+        return "unclassified"
 
     def _after_safety(self, s: Session, prefix: str = "") -> dict:
         """Safety is done; diagnosis needs a supported, read-back vehicle class first."""
@@ -1263,7 +1293,14 @@ class Engine:
 
     def _locked_reply(self, s: Session) -> dict:
         item = self.tree["safety_checklist"][s.safety_index]["say"]
-        return self._reply(s, "Diagnostic steps abhi locked hain. Pehle safety. " + item, "yes_no", notice="withheld")
+        return self._reply(s, self._not_repeated(s, "Diagnostic steps abhi locked hain. Pehle safety. " + item),
+                           "yes_no", notice="withheld")
+
+    @staticmethod
+    def _not_repeated(s: Session, say: str) -> str:
+        """A re-ask is never word for word the previous reply: the mechanic hears that something was taken in."""
+        last = next((e for e in reversed(s.log) if e["kind"] == "said"), None)
+        return NOT_REPEATED_LEAD + say if last and last["text"] == say else say
 
     def _awaiting(self, s: Session) -> str:
         return {"SAFETY": "yes_no", "ASK_CLASS": "class", "CONFIRM_CLASS": "yes_no", "AWAIT_READING": "reading",
