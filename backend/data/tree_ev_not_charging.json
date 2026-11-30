@@ -47,7 +47,7 @@
       "customer": "Namaste. Charging point ki ek temperature sensor wiring kharab ho gayi thi, isliye scooter charge lena band kar raha tha. Sirf woh wiring badalni padegi. Battery aur controller humne test nahi kiye, lekin is problem ke liye unhe badalne ki zaroorat nahi hai."
     },
     "escalate_bms": {
-      "mechanic": "Charger, fuse aur thermistor teeno spec mein hain. Aage BMS diagnosis ke liye verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. Authorised service ya OEM tool ki zaroorat hai.",
+      "mechanic": "Charger, fuse aur thermistor teeno spec mein hain. Aage BMS diagnosis ke liye sample data mere corpus mein nahi hai. Main andaza nahi lagaunga. Authorised service ya OEM tool ki zaroorat hai.",
       "customer": "Namaste. Humne aapke scooter ke charger aur charging point ki jaanch ki, woh theek hain. Aage ki jaanch ke liye company service center ke special tool ki zaroorat hai."
     }
   }

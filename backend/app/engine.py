@@ -73,7 +73,7 @@ OUT_OF_SCOPE_STATES = {"ASK_CLASS", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_R
 MAX_PREVIOUS_JOBS = 5
 MAX_HEARD_CHARS = 500  # one spoken turn; longer text is cut before it is parsed or logged
 ECHO_GUARDED_STATES = {"SAFETY", "CONFIRM_CLASS", "AWAIT_READING", "CONFIRM_READING"}
-REFUSAL = ("Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
+REFUSAL = ("Ye sample spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga. "
            "Iske liye OEM manual ya authorised service se confirm karo.")
 SPEC_BEFORE_SOP = ("Spec ki value main SOP safety checklist ke baad hi bataunga. "
                    "Pehle problem batao: kya scooter charge nahi ho raha?")
@@ -98,7 +98,7 @@ COMPONENT_WORDS = [unicodedata.normalize("NFC", w) for w in
                     "thermistor", "ntc", "थर्मिस्टर", "थर्मीस्टर", "एनटीसी", "aux", "auxiliary", "ऑक्स", "dc-dc", "dc dc",
                     "dc dc converter", "डीसी-डीसी"]]
 CLASS_QUESTION ="Scooter kitne volt ka hai: 48 volt ya 60 volt?"
-CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
+CLASS_REFUSAL = ("Is vehicle class ka sample data mere corpus mein nahi hai. Main andaza nahi lagaunga. "
                  "Abhi sirf 48 volt aur 60 volt scooter supported hain.")
 UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "e-rikshaw", "erikshaw", "e rikshaw",
                            "rikshaw", "ई-रिक्शा", "ई रिक्शा", "रिक्शा", "auto", "toto"]
