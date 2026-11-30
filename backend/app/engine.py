@@ -429,6 +429,8 @@ _NOT_DONE_TOKEN = re.compile(r".*(?:unga|ungi|unge|enge|ange|oge|ega|egi|onge|og
                              r"|.*(?:karo|kro|dijiye|dijie|kijiye|kijie|lijiye|lijie|rukiye|rukie)"
                              r"|.{2,}(?:do|lo)|do|lo|dena|lena|karta|karte|karti|sakta|sakte|sakti")
 _AUX_PRESENT = {"hun", "hu", "hon", "hai", "hain"}
+# The same forms with the next word joined on: "rahahoon", "karrahe", "kartahai", "karnewala".
+_NOT_DONE_JOINED = re.compile(r"(?:raha|rahe|rahi|rha|rhe|rhi)|t[aei](?:hun|hu|hon|hai|hain)$|n[ae]v?wal[aei]$")
 _LIGHT_ROOTS = {"kar", "o", "da", "la", "ruk"}  # phonetic keys of kar-, ho-, de-, le-, ruk-
 
 
@@ -442,7 +444,7 @@ def is_not_done(text: str, checklist: list[dict], hedges: list[str] = ()) -> boo
     preds = [item_predicate(c["say"]) for c in checklist]
     for i, w in enumerate(soft):
         nxt = soft[i + 1] if i + 1 < len(soft) else ""
-        if _NOT_DONE_TOKEN.fullmatch(w):
+        if _NOT_DONE_TOKEN.fullmatch(w) or _NOT_DONE_JOINED.search(w):
             return True
         if re.fullmatch(r".+t[aei]", w) and nxt in _AUX_PRESENT and w not in _VALUE_UNITS:  # "nikalta hoon"
             return True
