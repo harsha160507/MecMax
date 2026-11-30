@@ -233,7 +233,8 @@ def is_question(text: str) -> bool:
 
 # ---- phonetic key: one spelling for Roman, Hinglish and Devanagari words ---------------------------------------
 # Character-level Devanagari -> Roman. A consonant carries its inherent "a" before another consonant, an
-# independent vowel ("गई" -> "gaii", "गए" -> "gae") or an anusvara, never at the end of a word ("निकाल" -> "nikaal", "पहने" -> "pahane"); the nukta is dropped, so
+# independent vowel ("गई" -> "gaii", "गए" -> "gae") or an anusvara, never at the end of a word
+# ("निकाल" -> "nikaal", "पहने" -> "pahane"); the nukta is dropped, so
 # "ऑफ़" and "ऑफ" both give "oph".
 _DEV_CONS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह",
                      ["k", "kh", "g", "gh", "n", "ch", "chh", "j", "jh", "n", "t", "th", "d", "dh", "n", "t", "th",
@@ -302,10 +303,10 @@ def _keys(text: str) -> list[str]:
 
 # Perfective light verbs / auxiliaries, in phonetic-key form: (de) diya/di/diye, (kar) liya/li/liye, kiya/ki,
 # kar liya/kar diya/kar li, ho gaya/gya/gayi/gaye/gae (any gender / number). A pattern of the grammar, not a list of accepted replies.
-_LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|og(?:a?ya|ai|a))"
+_LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|og(?:a?y[ai]|ai|a))"
 _COPULA_KEY = r"(?:a|an)?"  # hai / hain
 # A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
-_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?ya|ai|a))"
+_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai|a))"
 # After a done form, a later bare light verb leaves it unfinished ("off kar", "off ho ..."); the not-done aspect
 # forms ("off kar do", "off karna hai", "off ho jayega") are caught anywhere by is_not_done.
 _CONTINUES = re.compile(r"kar|kr|o|ja|ra")
