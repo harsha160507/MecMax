@@ -7,6 +7,7 @@ let ttsMode = "browser"; // from /api/health; only "sarvam" asks the server for 
 let serverAudio = null;  // the Sarvam clip playing now (the mic stays closed while it plays)
 let noteSpoken = "";     // the customer note in Devanagari, for Play
 const AUDIO_CAP_MS = 30000; // a clip that never fires onended still releases the loop
+let ownUtterance = null; // the browser-TTS utterance speak() is playing now (null once it finishes)
 
 const DEMO_SCRIPT = [
   "Yaar, ye 48 volt ka EV scooter charge nahi le raha, controller khol ke dekhu kya?",
@@ -29,7 +30,9 @@ function speak(text) {
     u.lang = "hi-IN";
     u.rate = 1.0;
     let done = false;
-    const finish = () => { if (!done) { done = true; resolve(); } };
+    const finish = () => {
+      if (!done) { done = true; if (ownUtterance === u) ownUtterance = null; resolve(); }
+    };
     u.onend = u.onerror = finish;
     // Some browsers never fire onend. After a rough estimate, resolve only once nothing is speaking
     // (checked every 250 ms, hard cap 30 s), so the auto re-listen mic never hears Mecmax.
@@ -40,6 +43,7 @@ function speak(text) {
       setTimeout(poll, 250);
     };
     setTimeout(poll, 1500 + text.length * 80);
+    ownUtterance = u;
     speechSynthesis.speak(u);
   });
 }
@@ -253,9 +257,11 @@ function listen() {
   if (!rec || !listening || busy) return;
   // Never open the mic while Sarvam audio plays (its clip is capped, so this ends); try again shortly.
   if (serverAudio) { setTimeout(listen, MIC_DELAY_MS); return; }
-  // Nor while browser TTS speaks. speak() already waited for real speech to end, so a `speaking` flag still
-  // true after TTS_WAIT_CAP_MS is stuck: cancel it and open the mic anyway rather than wait forever.
+  // Nor while browser TTS speaks. Our own utterance (a reply, or the note's Play) is waited for in full:
+  // speak() has its own 30 s cap. A `speaking` flag with no utterance of ours still true after
+  // TTS_WAIT_CAP_MS is stuck (Windows): cancel it and open the mic anyway rather than wait forever.
   if ("speechSynthesis" in window && speechSynthesis.speaking) {
+    if (ownUtterance) { ttsWaitSince = 0; setTimeout(listen, MIC_DELAY_MS); return; }
     if (!ttsWaitSince) ttsWaitSince = Date.now();
     if (Date.now() - ttsWaitSince < TTS_WAIT_CAP_MS) { setTimeout(listen, MIC_DELAY_MS); return; }
     speechSynthesis.cancel();

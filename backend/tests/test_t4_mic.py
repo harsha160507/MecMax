@@ -110,12 +110,6 @@ def test_stuck_tts_speaking_is_cancelled_and_the_mic_opens(runs):
     assert r["at6s"]["cancels"] > r["at3s"]["cancels"], "the stuck utterance is cancelled before the mic opens"
 
 
-def test_real_speech_still_keeps_the_mic_closed(runs):
-    r = runs["tts_real_speech_still_waits"]
-    assert r["whileSpeaking"]["starts"] == 1, "the mic opened while Mecmax was speaking"
-    assert r["afterSpeech"]["starts"] == 2
-
-
 def test_tap_works_without_speech_synthesis(runs):
     r = runs["no_speech_synthesis_tap_works"]
     assert r["starts"] == 1 and "Mic on" in r["heard"] and not r["errors"]
@@ -204,3 +198,12 @@ def test_stop_then_quick_retap_ignores_our_stale_abort_and_opens_the_mic(runs):
 def test_typed_input_then_quick_retap_ignores_our_stale_abort(runs):
     r = runs["typed_then_quick_retap"]
     assert "aborted" not in r["heard"] and r["listening"] and r["starts"] == 2
+
+
+# ---- review fix 2: the stuck-flag cap never cuts our own speech ----
+
+def test_long_note_played_while_listening_is_not_cut_and_the_mic_waits(runs):
+    r = runs["play_long_note_while_listening"]
+    assert r["at8s"]["interrupted"] == 0, "the 5 s stuck-flag cap cut the note mid-sentence"
+    assert r["at8s"]["starts"] == 1, "the mic opened while Mecmax was reading the note"
+    assert r["at14s"]["interrupted"] == 0 and r["at14s"]["starts"] == 2 and r["at14s"]["listening"]

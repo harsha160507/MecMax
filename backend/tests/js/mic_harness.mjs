@@ -58,10 +58,28 @@ async function boot(opts = {}) {
       return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => body };
     },
   };
+  // speakMs: how long each utterance speaks. cancel() interrupts the current one (onerror "interrupted").
   const tts = {
-    speaking: false, stuck: false, cancels: 0, spoken: [],
-    cancel() { this.cancels++; if (!this.stuck) this.speaking = false; },
-    speak(u) { this.spoken.push(u.text); ctx.setTimeout(() => u.onend && u.onend(), 10); },
+    speaking: false, stuck: false, cancels: 0, spoken: [], interrupted: 0, speakMs: 10, current: null, timer: null,
+    cancel() {
+      this.cancels++;
+      const u = this.current;
+      this.current = null;
+      ctx.clearTimeout(this.timer);
+      if (!this.stuck) this.speaking = false;
+      if (u) { this.interrupted++; u.onerror && u.onerror({ error: "interrupted" }); }
+    },
+    speak(u) {
+      this.spoken.push(u.text);
+      this.current = u;
+      this.speaking = true;
+      this.timer = ctx.setTimeout(() => {
+        if (this.current !== u) return;
+        this.current = null;
+        this.speaking = false;
+        u.onend && u.onend();
+      }, this.speakMs);
+    },
   };
   if (opts.speechSynthesis !== false) {
     ctx.speechSynthesis = tts;
@@ -125,7 +143,7 @@ async function boot(opts = {}) {
       return { heard: h.heard(), heardClass: h.heardClass(), listening: h.listening(),
         starts: recs[0] ? recs[0].starts : 0, aborts: recs[0] ? recs[0].aborts : 0,
         talk: els.talk ? els.talk.textContent : "", talkDisabled: els.talk ? els.talk.disabled : null,
-        cancels: tts.cancels, errors };
+        cancels: tts.cancels, interrupted: tts.interrupted, errors };
     },
   };
   return h;
@@ -228,20 +246,6 @@ const scenarios = {
     await h.advance(3000);
     return { at3s, at6s: h.state() };
   },
-  async tts_real_speech_still_waits() {
-    const h = await boot();
-    await h.tap();
-    await h.fire("start");
-    await h.fire("result", { results: [[{ transcript: "haan" }]] });
-    await h.fire("end");
-    // Another utterance is still being spoken when listen() runs (e.g. the note's Play): the mic waits.
-    h.tts.speaking = true;
-    await h.advance(2500);
-    const whileSpeaking = h.state();
-    h.tts.speaking = false;
-    await h.advance(600);
-    return { whileSpeaking, afterSpeech: h.state() };
-  },
   async no_speech_synthesis_tap_works() {
     const h = await boot({ speechSynthesis: false });
     await h.tap();
@@ -321,7 +325,22 @@ const scenarios = {
     $("typed").onsubmit({ preventDefault() {} }); // typed input stops the mic
     await h.tap();
     await h.advance(0);
+    await h.advance(1000); // the typed line's reply is spoken first; then the mic opens
     return result(h);
+  },
+  async play_long_note_while_listening() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    h.ctx.document.getElementById("noteText").textContent = "Customer note: charging port ki thermal wiring mein fault mila.";
+    h.tts.speakMs = 12000; // a long note, read by the browser voice
+    h.ctx.document.getElementById("play").onclick();
+    await h.fire("end"); // the mic turn ends while the note plays; listen() must wait for it
+    await h.advance(8000);
+    const at8s = h.state();
+    await h.advance(6000);
+    return { at8s, at14s: h.state() };
   },
 };
 
