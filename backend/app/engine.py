@@ -717,7 +717,9 @@ class Engine:
                 and self.corpus.detect_class(t, bare_number=True) in (None, s.vehicle_class)):
             s.record("question_at_readback", heard=t, at="confirm_class")
             return self._reply(s, self._class_readback(s), "yes_no")
-        if is_yes(t) and not is_question(t):  # a question naming another class takes the reject/switch path
+        # A question or a yes naming another class ("haan 72 volt") takes the reject/switch path below.
+        if (is_yes(t) and not is_question(t)
+                and self.corpus.detect_class(t, bare_number=True) in (None, s.vehicle_class)):
             s.class_confirmed = True
             s.record("vehicle_class_confirmed", vehicle_class=s.vehicle_class)
             return self._start_step(s, self.tree["steps"][0]["id"], prefix=f"Theek hai, {self._class_say(s)}. ")
@@ -758,6 +760,12 @@ class Engine:
             s.pending_value = None
             s.state = "AWAIT_READING"
             return self._reply(s, "Theek hai, reading dobara bolo.", "reading")
+        heard = parse_reading(t, spec["unit"])  # a yes with a different number ("haanji 560 volt") never confirms
+        if heard is not None and not (heard == s.pending_value or math.isclose(heard, s.pending_value,
+                                                                                rel_tol=1e-9, abs_tol=1e-6)):
+            s.record("reading_mismatch_at_readback", step=step["id"], heard=t,
+                     pending=fmt(s.pending_value, spec["unit"]), heard_value=fmt(heard, spec["unit"]))
+            return self._reply(s, self._repeat_prompt(s), "yes_no")
         value = s.pending_value
         ok = spec["min"] <= value <= spec["max"]
         entry = {"step": step["id"], "spec": spec["id"], "reading": fmt(value, spec["unit"]),
