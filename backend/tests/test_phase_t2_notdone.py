@@ -118,3 +118,26 @@ def test_not_done_or_hedged_own_action_never_confirms(k, t):
 @pytest.mark.parametrize("k,t", GENERIC_CASES, ids=[f"{IDS[k]}:{t!r}" for k, t in GENERIC_CASES])
 def test_generic_yes_with_not_done_verb_never_confirms(k, t):
     _assert_not_yes(k, t)
+
+
+# ---- reviewer fuzzer follow-up: an obligation ("X karna hai", "करना है", "intezaarna hai") or "ruk" is not done ----
+def obligation_forms(item):
+    rnd = random.Random(f"{SEED}:oblig:{item['id']}")
+    main = _main(item["id"])
+    base = [f"{main} karna hai", f"{to_spoken(main)} करना है", f"करना है {main}", "intezaar karna hai",
+            "intezaarna hai", "इंतज़ार करना है", "ruk", "ruk ruk", "bas ruk", f"{main} karna hain"]
+    return list(dict.fromkeys(base + [rnd.choice(["ok ", "theek ", "bilkul ", "हाँ ", "ji "]) + b for b in base]))
+
+
+OBLIG_CASES = [(k, t) for k, c in enumerate(CHECKLIST) for t in obligation_forms(c)]
+
+
+@pytest.mark.parametrize("k,t", OBLIG_CASES, ids=[f"{IDS[k]}:{t!r}" for k, t in OBLIG_CASES])
+def test_obligation_or_stop_never_confirms(k, t):
+    _assert_not_yes(k, t)
+
+
+@pytest.mark.parametrize("t", ["haan pehna hai", "pehna hai"])
+def test_worn_participle_with_copula_still_confirms(t):
+    """'pehna hai' is the masculine done form at the gloves item, not an obligation."""
+    _assert_yes(IDS.index("gloves"), t)
