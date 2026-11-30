@@ -292,14 +292,23 @@ def phonetic_key(word: str) -> str:
 
 
 def _keys(text: str) -> list[str]:
-    return [k for k in (phonetic_key(w) for w in _soft_tokens(text)) if k]
+    # "-nne"/"-nna" is the infinitive ("pehenne hain" = still to wear), not the participle "pehne": the doubled
+    # "n" the folds would drop is kept as a mark, so the key never equals a done form.
+    raw = re.findall(r"[a-z0-9]+", _romanize(text))
+    return [k + ("~" if re.search(r"nn[aei]$", w) else "") for w in raw if (k := phonetic_key(_soft_key(w)))]
 
 
-# Perfective light verbs in phonetic-key form, a pattern of the grammar (not a list of accepted replies).
+# Perfective light verbs / auxiliaries, in phonetic-key form: (de) diya/di/diye, (kar) liya/li/liye, kiya/ki,
+# kar liya/kar diya/kar li, ho gaya/gya. A pattern of the grammar, not a list of accepted replies.
+_LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|oga?ya)"
+_COPULA_KEY = r"(?:a|an)?"  # hai / hain
 # A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
 _GENERIC_DONE = r"(?:kar[ld]ia?|oga?ya|kia)"
 # After a done form, a token that carries the verb on in a non-done form ("off kar do", "off karna hai").
 _CONTINUES = re.compile(r"(?:kar|kr|ja|ra|o$|do$|lo$|dana$|lana$)")
+COPULA_TOKENS = {"hai", "hain"}
+SOP_NEGATION_TOKENS = {"nahi", "nahin", "nhi", "nai", "na", "mat", "not", "no"}
+_NEGATION_JOINED = ("nahi", "nahin", "nhi")
 
 
 def _span_match(pattern: str, keys: list[str]) -> bool:
@@ -316,8 +325,34 @@ def _span_match(pattern: str, keys: list[str]) -> bool:
     return False
 
 
+def item_predicate(say: str) -> str:
+    """The done-form pattern of a checklist item, derived from its own question text.
+
+    The lead-in before ":" and the trailing copula are dropped; the last word is the predicate. A light verb
+    ("nikal diya", "wait kiya") needs its main verb and any perfective light verb; a participle ("pehne") is done
+    as it is, or as its stem with a light verb ("pehen liye"); a state word ("off") is done as it is, or with a
+    light verb ("off kar diya"). Each may take a copula ("hai", "hain")."""
+    words = _soft_tokens(say.split(":", 1)[-1])
+    while words and words[-1] in COPULA_TOKENS:
+        words.pop()
+    last = phonetic_key(words[-1])
+    if re.fullmatch(_LIGHT_DONE, last) and len(words) > 1:
+        return re.escape(phonetic_key(words[-2])) + _LIGHT_DONE + _COPULA_KEY
+    if len(last) > 2 and last[-1] in "aiu":  # participle: "pana" (pehne), stem "pan" (pehen)
+        return f"(?:{re.escape(last)}|{re.escape(last[:-1])}{_LIGHT_DONE}){_COPULA_KEY}"
+    return re.escape(last) + f"{_LIGHT_DONE}?{_COPULA_KEY}"
+
+
 def _has_run(tokens: list[str], phrase: str) -> bool:
     return _contains_run(tokens, _soft_tokens(phrase))
+
+
+def is_sop_negation(text: str) -> bool:
+    """A no or a "not yet", in either script and also joined to the verb ("offnahi", "nikalanahi")."""
+    if is_no(unicodedata.normalize("NFC", text.lower())):
+        return True
+    return any(w in SOP_NEGATION_TOKENS or w.endswith(_NEGATION_JOINED) or w.startswith("nahi")
+               for w in _soft_tokens(text))
 
 
 def is_generic_yes(text: str) -> bool:
@@ -328,10 +363,11 @@ def is_generic_yes(text: str) -> bool:
 
 
 def is_sop_yes(text: str, item: dict, checklist: list[dict]) -> bool:
-    """The reply confirms this checklist item: never on a no or a question; otherwise a generic yes."""
-    if is_no(unicodedata.normalize("NFC", text.lower())) or is_question(text):
+    """The reply confirms this checklist item: never on a negation or a question; otherwise a generic yes, or
+    this item's own action in a done form."""
+    if is_sop_negation(text) or is_question(text):
         return False
-    return is_generic_yes(text)
+    return is_generic_yes(text) or _span_match(item_predicate(item["say"]), _keys(text))
 
 
 def _load_number_words() -> tuple[dict[str, int], set[str], set[str], set[str]]:
