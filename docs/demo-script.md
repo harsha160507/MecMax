@@ -1,6 +1,6 @@
 # 3-minute demo script
 
-Matches the app as of 29 Nov (after 1F and the N1/N6 fixes) and the **▶ Run scripted demo** lines in `frontend/app.js`.
+Matches the app as of 30 Nov (after Phase R3; every scripted line replayed through the engine) and the **▶ Run scripted demo** lines in `frontend/app.js`.
 Before recording, hard reload the page (Ctrl+Shift+R) so the browser doesn't run an old `app.js`.
 
 Watch the badge in the header. It goes **🔒 SOP pending** (before the problem is named) → **🔒 HV locked** (during the SOP checklist) → **🔓 Unlocked** (checklist done). Replies that are held back get a tag: **⚠ Reading rejected**, **🔒 Spec withheld** or **✋ Refused**.
@@ -14,6 +14,6 @@ Watch the badge in the header. It goes **🔒 SOP pending** (before the problem 
 6. **Refusal (20 s):** "Aftermarket controller ka torque kitna hai?" Mecmax answers "Ye verified spec mere manual corpus mein nahi hai. Main andaza nahi lagaunga…" (✋ Refused) and then repeats the thermistor step, so the job carries on.
 7. **Diagnosis (20 s):** the thermistor reads "OL aa raha hai, open hai" → "Aapne open circuit bola. Sahi hai?" → "haan". Mecmax: "Charging port ka thermistor ya uski wiring kharab hai… Port harness badlo. BMS ya controller mat badlo." Say it plainly: the battery, BMS and controller were **not tested**; this flow only says they don't need replacing for this fault.
 8. **Customer note (20 s):** "Customer ke liye note bana do." The plain-Hindi text note appears and scrolls into view. Tap Play to hear it read aloud by the browser, then tap **Share text on WhatsApp** (it goes as text, not a voice note). Open the job log to show the timestamped checklist, readings, rejection and refusal.
-9. **Close (15 s):** 5 s of `docker compose up` with no keys (the badge says KEYLESS mode, Sarvam key not set), then a glimpse of building it by voice with Wispr Flow. Works in Chrome on a phone or laptop, needs no scanner hardware.
+9. **Close (15 s):** 5 s of `docker compose up` with no keys (the badge says KEYLESS mode, Sarvam key not set), then a glimpse of building it by voice with Wispr Flow. Needs no scanner hardware. Voice works in Chrome or Edge on a laptop at `localhost`; on a phone the mic needs HTTPS, so a phone shot needs an HTTPS live link (not deployed yet) or the laptop screen filmed with the phone as a prop.
 
 Backup: if the mic fails, click **▶ Run scripted demo**. It plays the same lines, including the "562 volt" rejection, without the optional "nahi" and 72 V parts.
