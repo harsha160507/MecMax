@@ -148,10 +148,18 @@ def test_guard_checklist_wins_during_sop(pre, q):
     sess = e.sessions[s.id]
     assert r["state"] == sess.state == "SAFETY" and sess.safety_index == idx
     assert r["locked"] is True and r["citation"] is None and r["awaiting"] == "yes_no"
+    if_no = e.tree["safety_checklist"][idx]["if_no"]
     if q == "motorcycle ka voltage kitna":  # a question while locked gets the lock reply
         assert r["say"] == "Diagnostic steps abhi locked hain. Pehle safety. " + item
-    else:  # anything else is "not confirmed" and the same checklist item again
-        assert r["say"] == "Jab tak ye confirm nahi hota, main aage ke steps nahi bataunga. " + item
+    # changed by Phase T3 (user request): was the one "Jab tak ye confirm nahi hota, ..." line for every reply.
+    # A no gets the item's safety instruction, a question the instruction after a checklist lead, anything else
+    # a "haan ya nahi" re-ask; each ends with the same checklist item.
+    elif q == "petrol bike start nahi ho rahi":
+        assert r["say"] == f"{if_no} Tab tak aage ke steps nahi bataunga. {item}"
+    elif q in ("aaj mausam kaisa hai", "car ka AC kharab hai"):
+        assert r["say"] == "Main samjha nahi. Sirf haan ya nahi bolo. " + item
+    else:
+        assert r["say"] == f"Ye SOP safety checklist ka step hai. {if_no} {item}"
     r = e.turn(s.id, "haan")  # checklist carries on from the same item
     assert e.sessions[s.id].safety_index == idx + 1
 

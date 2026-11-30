@@ -9,12 +9,16 @@
   "sop_hedge_words": ["shayad", "maybe", "baad mein", "baad me", "thodi der", "ruko", "rukiye", "ruk", "ek minute",
                       "ek minat", "ek second", "lekin", "magar", "par", "lagta hai", "शायद", "बाद में", "थोड़ी देर",
                       "रुको", "लेकिन", "मगर", "पर", "एक मिनट"],
+  "_if_no_note": "Per checklist item: the safety instruction said before the item question again when the mechanic says no or not yet. It is the item's own text as an instruction, with no new fact or number (key_off also repeats the intake line about the controller and battery).",
   "safety_checklist": [
-    {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?", "contradicts": ["on", "chalu"]},
+    {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?",
+     "if_no": "Controller ya battery abhi mat kholo. Ignition key off karo.", "contradicts": ["on", "chalu"]},
     {"id": "mcb_off", "say": "Main battery MCB ya disconnect nikal diya hai?",
+     "if_no": "Main battery MCB ya disconnect nikalo.",
      "contradicts": ["laga", "connected", "juda"]},
-    {"id": "gloves", "say": "Insulated gloves pehne hain?", "contradicts": ["bina"]},
-    {"id": "discharge_wait", "say": "Disconnect ke baad paanch minute wait kiya hai?", "contradicts": ["abhi abhi"]}
+    {"id": "gloves", "say": "Insulated gloves pehne hain?", "if_no": "Insulated gloves pehno.", "contradicts": ["bina"]},
+    {"id": "discharge_wait", "say": "Disconnect ke baad paanch minute wait kiya hai?",
+     "if_no": "Disconnect ke baad paanch minute wait karo.", "contradicts": ["abhi abhi"]}
   ],
   "steps": [
     {
