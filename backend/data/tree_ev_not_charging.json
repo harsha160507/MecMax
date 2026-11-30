@@ -4,11 +4,13 @@
   "intake_keywords": ["charge", "charging", "charger", "chaarj", "battery charge", "charge nahi",
                       "charj", "chaarge", "चार्ज", "चार्जिंग", "चार्जर"],
   "high_voltage": true,
+  "_contradicts_note": "Per checklist item: words for a state that contradicts the item (key on, MCB still connected, no gloves, just now). Semantic data the item text cannot give; matched in Roman and Devanagari by the engine's phonetic key, never a yes.",
   "safety_checklist": [
-    {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?"},
-    {"id": "mcb_off", "say": "Main battery MCB ya disconnect nikal diya hai?"},
-    {"id": "gloves", "say": "Insulated gloves pehne hain?"},
-    {"id": "discharge_wait", "say": "Disconnect ke baad paanch minute wait kiya hai?"}
+    {"id": "key_off", "say": "Pehle confirm karo: ignition key off hai?", "contradicts": ["on", "chalu"]},
+    {"id": "mcb_off", "say": "Main battery MCB ya disconnect nikal diya hai?",
+     "contradicts": ["laga", "connected", "juda"]},
+    {"id": "gloves", "say": "Insulated gloves pehne hain?", "contradicts": ["bina"]},
+    {"id": "discharge_wait", "say": "Disconnect ke baad paanch minute wait kiya hai?", "contradicts": ["abhi abhi"]}
   ],
   "steps": [
     {

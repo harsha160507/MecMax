@@ -309,6 +309,8 @@ _CONTINUES = re.compile(r"(?:kar|kr|ja|ra|o$|do$|lo$|dana$|lana$)")
 COPULA_TOKENS = {"hai", "hain"}
 SOP_NEGATION_TOKENS = {"nahi", "nahin", "nhi", "nai", "na", "mat", "not", "no"}
 _NEGATION_JOINED = ("nahi", "nahin", "nhi")
+# Units after a number word that make it a value ("ek minute", "teen minute"); digits always count.
+_VALUE_UNITS = NOT_VOLT_WORDS | {"volt", "volts", "v", "ohm", "ohms", "kohm", "kilo", "k", "minat"}
 
 
 def _span_match(pattern: str, keys: list[str]) -> bool:
@@ -343,6 +345,14 @@ def item_predicate(say: str) -> str:
     return re.escape(last) + f"{_LIGHT_DONE}?{_COPULA_KEY}"
 
 
+def _values(text: str) -> set[str]:
+    """Numbers said as values: literal digits, or a number word before a unit ("teen minute")."""
+    literal = has_literal_digits(text)
+    toks = _tokens(normalize_number_speech(text))
+    return {w for i, w in enumerate(toks) if _LITERAL_NUM.match(w)
+            and (literal or (i + 1 < len(toks) and toks[i + 1] in _VALUE_UNITS))}
+
+
 def _has_run(tokens: list[str], phrase: str) -> bool:
     return _contains_run(tokens, _soft_tokens(phrase))
 
@@ -363,11 +373,23 @@ def is_generic_yes(text: str) -> bool:
 
 
 def is_sop_yes(text: str, item: dict, checklist: list[dict]) -> bool:
-    """The reply confirms this checklist item: never on a negation or a question; otherwise a generic yes, or
-    this item's own action in a done form."""
+    """The reply confirms this checklist item.
+
+    Never on a negation, a question, a value the item's own prompt did not say ("3 minute", "48 volt"), a state
+    the item lists as contradicting it (tree data, e.g. "on" for key off) or another item's action in a done
+    form ("pehne hain" at key off). Otherwise a generic yes, or this item's own action in a done form."""
     if is_sop_negation(text) or is_question(text):
         return False
-    return is_generic_yes(text) or _span_match(item_predicate(item["say"]), _keys(text))
+    if not _values(text) <= _values(item["say"]):
+        return False
+    soft = _soft_tokens(text)
+    if any(_has_run(soft, c) for c in item.get("contradicts", [])):
+        return False
+    keys = _keys(text)
+    own = item_predicate(item["say"])
+    if any(_span_match(p, keys) for p in {item_predicate(o["say"]) for o in checklist} - {own}):
+        return False
+    return is_generic_yes(text) or _span_match(own, keys)
 
 
 def _load_number_words() -> tuple[dict[str, int], set[str], set[str], set[str]]:
