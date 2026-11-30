@@ -10,9 +10,11 @@ A voice-first Hinglish assistant for garage mechanics working on electric vehicl
 It guides the mechanic one spoken step at a time, using only values from the service manual, each with a citation.<br>
 High-voltage steps stay locked until a spoken safety checklist is complete.
 
-<img src="docs/screenshot-desktop.jpg" alt="Mecmax in dark mode: the current spoken step, the large Tap to talk button and the status pills" width="100%">
+<img src="docs/img/badge-python.svg" alt="Python 3.12+"> <img src="docs/img/badge-fastapi.svg" alt="FastAPI 0.115"> <img src="docs/img/badge-uvicorn.svg" alt="Uvicorn 0.34"> <img src="docs/img/badge-frontend.svg" alt="Frontend: HTML, CSS, JS"> <img src="docs/img/badge-speech.svg" alt="Speech: Web Speech API"> <img src="docs/img/badge-tts.svg" alt="TTS: Sarvam (optional)"> <img src="docs/img/badge-tests.svg" alt="Tests: 10,931 passing">
 
-**[Run it](#try-it-in-two-minutes)** &nbsp;·&nbsp; **[How it works](#how-it-works)** &nbsp;·&nbsp; **[Architecture](#system-architecture)** &nbsp;·&nbsp; **[Tests](#testing)**
+<img src="docs/img/screenshot-desktop.jpg" alt="Mecmax in light mode: the current spoken step, the large Tap to talk button, the Type instead fallback and the status pills" width="100%">
+
+**[Run it](#try-it-in-two-minutes)** &nbsp;·&nbsp; **[Workflow](#end-to-end-workflow)** &nbsp;·&nbsp; **[Architecture](#system-architecture)** &nbsp;·&nbsp; **[Tests](#testing)**
 
 <sub>Actual application screenshot. Demo video: see submission.</sub>
 
@@ -25,12 +27,15 @@ High-voltage steps stay locked until a spoken safety checklist is complete.
 - [Why this project?](#why-this-project)
 - [How it works](#how-it-works)
 - [Try it in two minutes](#try-it-in-two-minutes)
+- [End-to-end workflow](#end-to-end-workflow)
 - [Tech stack](#tech-stack)
 - [System architecture](#system-architecture)
+- [Security and consistency](#security-and-consistency)
 - [Testing](#testing)
 - [Project layout](#project-layout)
 - [Current scope and future work](#current-scope-and-future-work)
 - [About the demo data](#about-the-demo-data)
+- [Contributing](#contributing)
 
 ## Why this project?
 
@@ -40,7 +45,7 @@ Mecmax is for the roadside or multi-brand mechanic in a small garage: someone wh
 
 > **Core principle:** Mecmax is an assistant, not a certifier. It only speaks a spec value it can cite, and it refuses when the value is not in its corpus.
 
-<img src="docs/screenshot-phone.jpg" alt="Mecmax on a 390 px phone screen in dark mode" width="280">
+<img src="docs/img/screenshot-phone.jpg" alt="Mecmax on a 390 px phone screen in light mode" width="280">
 
 ## How it works
 
@@ -75,42 +80,37 @@ Then open `http://localhost:8000`.
 
 Optional: set `SARVAM_API_KEY` in the environment (see `.env.example`) to have replies spoken by Sarvam text-to-speech. Without it the header shows "KEYLESS mode, Sarvam key not set" and everything works. On a phone the mic needs HTTPS; `localhost` on the same machine is exempt.
 
+## End-to-end workflow
+
+<img src="docs/img/workflow.svg" alt="Workflow: describe the symptom, safety lock, vehicle class, cheap checks, each reading range-checked and read back, then diagnosis, customer note and job log" width="100%">
+
+A full job, as the mechanic hears and says it:
+
+1. **Describe:** the mechanic taps once and says the symptom, for example "48 volt scooter charge nahi ho raha".
+2. **Safety lock:** Mecmax asks the four SOP checklist items one at a time. Each "haan" is logged with a timestamp; a "nahi" gets a safety instruction and the item is asked again.
+3. **Vehicle class:** Mecmax reads back 48 V or 60 V and waits for a yes. Any other class is refused.
+4. **Cheap checks first:** charger output, then the charging-port fuse, then the port thermistor harness, before anything is opened.
+5. **Each reading:** the spoken value is range-checked (an impossible value is rejected and re-measured), read back, confirmed, and only then compared with the cited spec.
+6. **Result:** the first failing check gives the diagnosis; if every check passes, the job is escalated to a BMS inspection. Mecmax shows a plain-Hindi customer note, reads it aloud, offers it as text to share, and the full job log can be downloaded.
+
+At any point the mechanic can ask a spec question ("charger ka voltage kitna hona chahiye?"). A value in the corpus is answered with its citation; anything else is refused.
+
 ## Tech stack
 
 | Layer | Technology | What it does here |
 | --- | --- | --- |
-| Backend | **Python 3.12 · FastAPI · Uvicorn** | Session API, state machine, static frontend |
-| Frontend | **Plain HTML, CSS and JavaScript** | Tap-to-talk, current step, lock badge, citations, customer note |
+| Backend | **Python 3.12 · FastAPI 0.115 · Uvicorn 0.34** | Session API, state machine, static frontend |
+| Frontend | **Plain HTML, CSS and JavaScript** | Tap-to-talk, current step, lock badge, citations, customer note; light and dark themes |
 | Speech (default) | **Browser Web Speech API (`hi-IN`) · `speechSynthesis`** | Listening and speaking with no keys |
 | Speech (optional) | **Sarvam text-to-speech** | Devanagari voice for replies when a key is set; falls back to the browser |
 | Data | **JSON files** | Diagnostic tree, cited spec corpus, Hindi number words |
-| Tests | **pytest · httpx** | Engine, API and frontend contract tests |
+| Tests | **pytest 8.3 · httpx** | Engine, API and frontend contract tests |
 
 There is no database, login, vector store or LLM. Sessions are kept in memory, so run one server process.
 
 ## System architecture
 
-```text
- Mechanic's voice
-       |
-       v
- Browser speech (Web Speech hi-IN)  -- or typed text --
-       |
-       v
- FastAPI backend  (/api/session, /api/turn)
-       |
-       v
- Reply classifier  (yes / no / question / reading, echo guard)
-       |
-       v
- Diagnostic tree + state machine  <-->  Cited spec corpus
-       |
-       v
- SOP checklist and job log  (timestamped)
-       |
-       v
- Voice reply  (browser speech, or Sarvam TTS if a key is set) + on-screen text
-```
+<img src="docs/img/architecture.svg" alt="Architecture: mechanic, browser speech, FastAPI backend, reply classifier and echo guard, diagnostic tree and state machine with the cited corpus and the SOP job log, then the voice reply" width="100%">
 
 - **Mechanic's voice and browser speech:** `frontend/app.js` handles tap-to-talk, closes the mic while a reply plays, and sends the heard text. `frontend/index.html` and `frontend/style.css` are the page.
 - **FastAPI backend:** `backend/app/main.py` creates sessions, takes each turn, serves the job log and the frontend.
@@ -120,7 +120,20 @@ There is no database, login, vector store or LLM. Sessions are kept in memory, s
 - **SOP checklist and job log:** checklist items live in the tree file; `engine.py` records each answer with a timestamp, and the log is served at `/api/session/{id}/log`.
 - **Voice reply:** browser speech by default; `backend/app/providers/sarvam.py` and `backend/app/spoken.py` (Roman Hinglish to Devanagari) for the optional Sarvam voice.
 
+## Security and consistency
+
+- **No secrets needed:** the app starts and works with no keys. The only optional key, `SARVAM_API_KEY`, is read from the environment; `.env` is git-ignored and `.env.example` holds no values.
+- **Safety lock on the server:** the high-voltage lock is enforced by the backend state machine, not the page. A client cannot skip a checklist item or send a reading before every item is answered yes.
+- **No invented numbers:** spec values come only from cited corpus entries. The Devanagari conversion for the Sarvam voice never rewrites digits, so it cannot add, drop or change a number.
+- **Misheard values are caught:** every reading must fall inside a plausible range (a sanity bound, not a spec) and be confirmed after a read-back before it is compared.
+- **A record of every job:** each checklist answer, reading, rejection and refusal is logged with a timestamp. The checklist is the mechanic's own declaration, not a physical verification.
+- **Predictable failure:** if Sarvam is slow or down, a reply falls back to browser speech after 3 seconds. The in-memory session store keeps at most 200 sessions and evicts the least recently used.
+- **Tests stay offline:** a suite-wide guard blocks every network call, so no test can reach Sarvam or any other host.
+- **Privacy note:** in KEYLESS mode, Chrome and Edge send microphone audio to their own speech service. Mecmax stores nothing beyond the in-memory session.
+
 ## Testing
+
+<img src="docs/img/tests-by-area.svg" alt="Bar chart of pytest test cases by area: reply classifier and SOP answers 7,543; echo guard 2,355; intake, vehicle class and questions 551; speech providers, API and job log 283; number parsing and readings 111; frontend contract 62; sample data and customer note 29" width="100%">
 
 From `backend/`:
 
@@ -129,7 +142,13 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Current result: **10,931 passed, 3 xfailed**. The count is high because many tests are parametrized over spoken variants. The 3 expected failures document known input-handling gaps listed under [Current scope and future work](#current-scope-and-future-work).
+Current result: **10,931 passed, 3 xfailed** across 47 test files. The count is high because many tests are parametrized over spoken variants ("haan", "haanji", "हाँ", "ho gaya", ...). The 3 expected failures document known input-handling gaps listed under [Current scope and future work](#current-scope-and-future-work).
+
+| Check | Command |
+| --- | --- |
+| Full suite | From `backend/`: `python -m pytest -q` |
+| One area | From `backend/`: `python -m pytest -q tests/test_phase_u1.py` |
+| Keyless rule only | From `backend/`: `python -m pytest -q tests/test_keyless.py` |
 
 ## Project layout
 
@@ -146,7 +165,8 @@ MecMax/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/                index.html, style.css, app.js, logo
-├── docs/                    build plan, demo script, pitch outline, screenshots
+├── docs/                    build plan, demo script, pitch outline
+│   └── img/                 README images and screenshots
 ├── Dockerfile
 ├── docker-compose.yml
 └── logo.png
@@ -170,6 +190,15 @@ Next:
 ## About the demo data
 
 `backend/data/corpus_demo_ds1.json` describes a **fictional scooter, the DS-1**. Its values were written for this demo and **are not real OEM specs**. Do not use them on a real vehicle.
+
+## Contributing
+
+Useful contributions include more spoken variants for the reply classifier, new languages, licensed manual content and fixes for reproducible mishearings.
+
+1. Open an issue describing the problem or the change, with the exact words spoken and what Mecmax replied.
+2. Keep a pull request focused, and explain the behavior before and after the change.
+3. Run the [test suite](#testing) and add a test for the case you fixed. Never add a spec number in code: put it in the corpus with a citation.
+4. Keep the app working with no keys.
 
 ---
 
