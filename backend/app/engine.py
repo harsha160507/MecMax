@@ -290,6 +290,8 @@ def phonetic_key(word: str) -> str:
     "pehne", "pahne", "pehene", "पहने" -> "pana"; "pehen", "पहन" -> "pan"; "wait", "waait", "वेट" -> "vat";
     "diya", "dia", "diye", "दिए" -> "dia"; "off", "ऑफ़" -> "of". Only ever applied to both sides alike."""
     w = _soft_key(word).replace("w", "v").replace("ph", "f").replace("iy", "i")
+    # "gae" / "gai" (गए / गई) are "gaye" / "gayi", never "ga": "ho ga" is not "ho gaya".
+    w = re.sub(r"(?<=g)a([ei])$", r"ay\1", w)
     w = w.replace("ai", "a").replace("e", "a").replace("h", "")
     return re.sub(r"(.)\1+", r"\1", w)
 
@@ -304,10 +306,10 @@ def _keys(text: str) -> list[str]:
 # Perfective light verbs / auxiliaries, in phonetic-key form: (de) diya/di/diye, (kar) liya/li/liye, kiya/ki,
 # kar liya/kar diya/kar li, ho gaya/gya/gayi/gaye/gae (any gender / number). A pattern of the grammar,
 # not a list of accepted replies.
-_LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|og(?:a?y[ai]|ai|a))"
+_LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|og(?:a?y[ai]|ai))"
 _COPULA_KEY = r"(?:a|an)?"  # hai / hain
 # A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
-_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai|a))"
+_GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai))"
 # After a done form, a later bare light verb leaves it unfinished ("off kar", "off ho ..."); the not-done aspect
 # forms ("off kar do", "off karna hai", "off ho jayega") are caught anywhere by is_not_done.
 _CONTINUES = re.compile(r"kar|kr|o|ja|ra")
@@ -346,7 +348,8 @@ def item_predicate(say: str) -> str:
     if re.fullmatch(_LIGHT_DONE, last) and len(words) > 1:
         return re.escape(phonetic_key(words[-2])) + _LIGHT_DONE + _COPULA_KEY
     if len(last) > 2 and last[-1] in "aiu":  # participle: "pana" (pehne), stem "pan" (pehen)
-        return f"(?:{re.escape(last)}|{re.escape(last[:-1])}{_LIGHT_DONE}){_COPULA_KEY}"
+        # any gender / number: "pehne" / "pehna" -> "pana", "pehni" -> "pani"
+        return f"(?:{re.escape(last[:-1])}[ai]|{re.escape(last[:-1])}{_LIGHT_DONE}){_COPULA_KEY}"
     return re.escape(last) + f"{_LIGHT_DONE}?{_COPULA_KEY}"
 
 
@@ -427,18 +430,29 @@ def is_sop_negation(text: str) -> bool:
 _NOT_DONE_TOKEN = re.compile(r".*(?:unga|ungi|unge|enge|ange|oge|ega|egi|onge|oga|ogi)"
                              r"|.*(?:raha|rahe|rahi|rha|rhe|rhi)"
                              r"|.*(?:karo|kro|dijiye|dijie|kijiye|kijie|lijiye|lijie|rukiye|rukie)"
-                             r"|.{2,}(?:do|lo)|do|lo|dena|lena|karta|karte|karti|sakta|sakte|sakti")
+                             r"|.{2,}(?:do|lo)|do|lo|dena|lena|karta|karte|karti|sakta|sakte|sakti"
+                             r"|chahiye|chahie|chaiye|chaie|chahiya")  # "chahiye" (should): still to do
 _AUX_PRESENT = {"hun", "hu", "hon", "hai", "hain"}
 # The same forms with the next word joined on: "rahahoon", "karrahe", "kartahai", "karnewala".
 _NOT_DONE_JOINED = re.compile(r"(?:raha|rahe|rahi|rha|rhe|rhi)|t[aei](?:hun|hu|hon|hai|hain)$|n[ae]v?wal[aei]$")
 _LIGHT_ROOTS = {"kar", "o", "da", "la", "ruk"}  # phonetic keys of kar-, ho-, de-, le-, ruk-
 
 
+_PERFECTIVE_NEXT = re.compile(r"ga?y[ai]|gai|gae|gaye|tha|thi|the|liya|li|diya|di")
+
+
+def _hedged(soft: list[str], hedge: str) -> bool:
+    """The hedge / delay word is said, and not as a done verb: "ruk" is a hedge, "ruk gaya" (waited) is not."""
+    h = _soft_tokens(hedge)
+    return any(soft[i:i + len(h)] == h and not (i + len(h) < len(soft) and _PERFECTIVE_NEXT.fullmatch(soft[i + len(h)]))
+               for i in range(len(soft) - len(h) + 1)) if h else False
+
+
 def is_not_done(text: str, checklist: list[dict], hedges: list[str] = ()) -> bool:
     """The reply says the action is not done yet, anywhere in it: a future, presumptive, progressive, habitual,
     request or infinitive verb form, or a hedge / delay word from the tree data ("shayad", "baad mein", "ruko")."""
     soft = _soft_tokens(text)
-    if any(_has_run(soft, h) for h in hedges):
+    if any(_hedged(soft, h) for h in hedges):
         return True
     roots = _LIGHT_ROOTS | {_item_stem(c["say"]) for c in checklist}
     preds = [item_predicate(c["say"]) for c in checklist]
@@ -448,11 +462,12 @@ def is_not_done(text: str, checklist: list[dict], hedges: list[str] = ()) -> boo
             return True
         if re.fullmatch(r".+t[aei]", w) and nxt in _AUX_PRESENT and w not in _VALUE_UNITS:  # "nikalta hoon"
             return True
-        if w.endswith(("na", "ne")) and phonetic_key(w[:-2]).rstrip("a") in roots:  # "karna", "करना", "nikalne"
+        # Infinitive, any gender: "karna", "karni", "करनी", "nikalne", "nikalni".
+        if w.endswith(("na", "ne", "ni")) and phonetic_key(w[:-2]).rstrip("a") in roots:
             return True
-        # Obligation "<verb>-na hai" ("intezaarna hai", "wait karna hai"), unless it is an item's own done form
-        # ("pehna hai" = worn).
-        if (w.endswith("na") and nxt in COPULA_TOKENS
+        # Obligation "<verb>-na / -ni hai" ("intezaarna hai", "hatani hai"), unless it is an item's own done form
+        # ("pehna hai", "pehni hai" = worn).
+        if (w.endswith(("na", "ni")) and nxt in COPULA_TOKENS
                 and not any(re.fullmatch(p, phonetic_key(w)) for p in preds)):
             return True
         if w in ("wala", "vala", "wali", "vali", "wale", "vale") and i and soft[i - 1].endswith("ne"):
