@@ -240,6 +240,8 @@ def _load_number_words() -> tuple[dict[str, int], set[str], set[str], set[str]]:
 NUMBER_WORDS, DECIMAL_WORDS, HUNDRED_WORDS, THOUSAND_WORDS = _load_number_words()
 # Devanagari unit words Chrome's hi-IN recogniser may emit -> the Latin forms parse_reading knows.
 UNIT_WORDS = {"वोल्ट": "volt", "ओम": "ohm", "किलो": "kilo", "किलोओम": "kohm"}
+# Unit words a bare reading may carry, after normalize_number_speech ("kilo-ohm" tokenises as "kilo", "ohm").
+READING_UNIT_TOKENS = {"volt", "volts", "v", "ohm", "ohms", "kohm", "k", "kilo"}
 _DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 _LITERAL_NUM = re.compile(r"^\d+(?:[.,]\d+)?$")
 _STRIP = ",;:!?।\"'()"
@@ -568,7 +570,11 @@ class Engine:
         # confirmation or a reading. (INTAKE and ASK_CLASS are left out: genuine answers there repeat the prompt's
         # words, and an echo there cannot confirm anything; the SOP checklist and read-backs still follow.)
         # The echo may be of the Roman `say` (browser TTS) or of the Devanagari `say_spoken` (Sarvam voice).
-        if s.state in ECHO_GUARDED_STATES and (is_echo(t, last_said) or is_echo(t, last_spoken)):
+        # At AWAIT_READING a line that parses as a reading is never an echo: the prompt itself may name the reading
+        # ("Theek hai, 48 volt scooter. ..." and a real 48 volt charger output). It goes on to the plausibility
+        # check and the read-back, which still needs the mechanic's own yes, so an echo there confirms nothing.
+        if (s.state in ECHO_GUARDED_STATES and not self._parses_as_reading(s, t)
+                and (is_echo(t, last_said) or is_echo(t, last_spoken))):
             s.record("echo_ignored", heard=text)
             say = ECHO_REPLY + (last_said if not last_said.startswith(ECHO_REPLY) else last_said[len(ECHO_REPLY):])
             return self._reply(s, say, self._awaiting(s))
@@ -777,6 +783,18 @@ class Engine:
             s.state = "CONFIRM_CLASS"
             return self._reply(s, self._class_readback(s), "yes_no")
         return self._reply(s, "Theek hai. " + CLASS_QUESTION, "class")
+
+    def _parses_as_reading(self, s: Session, t: str) -> bool:
+        """At AWAIT_READING only: the line is a bare reading, one number and nothing but unit words ('48 volt',
+        'अड़तालीस वोल्ट', '४८ वोल्ट'), that parses in the current step's unit. A longer echo of a step prompt that
+        happens to hold a number ('T2 pin', the whole spoken prompt) is still an echo."""
+        if s.state != "AWAIT_READING" or not s.step_id:
+            return False
+        toks = _tokens(normalize_number_speech(t))
+        nums = [w for w in toks if _LITERAL_NUM.match(w)]
+        if len(nums) != 1 or any(w not in READING_UNIT_TOKENS for w in toks if w not in nums):
+            return False
+        return parse_reading(t, self._step_spec(s, self.steps[s.step_id])["unit"]) is not None
 
     def _on_await_reading(self, s: Session, t: str) -> dict:
         step = self.steps[s.step_id]

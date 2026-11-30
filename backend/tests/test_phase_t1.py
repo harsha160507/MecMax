@@ -17,6 +17,7 @@ item and read-back today; those tests are the regression net. A "?" line is neve
 """
 import json
 import random
+import re
 import unicodedata
 from pathlib import Path
 
@@ -225,3 +226,89 @@ def test_yes_with_digit_echo_still_advances(item_id, k, t, yes):
         e, sid = _at_item(k)
         r = e.turn(sid, line)
         assert _confirmed_items(e, sid)[-1:] == [item_id], f"{line!r}: {r['say']!r}"
+
+
+# ---- 4. liveness: a real reading equal to a number in the step prompt is not swallowed as an echo ------------------
+# The s1 prompt starts "Theek hai, 48 volt scooter. ..." (or 60 volt). A real charger reading of exactly the class
+# voltage (a low-charger fault, in the plausible range) must reach the read-back, in every script and form.
+CLASS_VOLT_FORMS = {
+    48: ["48 volt", "48 वोल्ट", "४८ वोल्ट", "अड़तालीस वोल्ट", "adtalis volt"],
+    60: ["60 volt", "60 वोल्ट", "६० वोल्ट", "साठ वोल्ट", "saath volt"],
+}
+CLASS_VOLTS = {cls: int(_spec_id(STEPS[0], cls).rsplit("_", 1)[1]) for cls in CLASSES}  # charger_output_v_48
+
+
+def _at_first_step(cls):
+    e, sid = _at_class_readback(cls)
+    r = e.turn(sid, "haan")
+    assert e.sessions[sid].state == "AWAIT_READING" and e.sessions[sid].step_id == STEPS[0]["id"], r["say"]
+    return e, sid, r
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_class_voltage_is_in_the_s1_prompt(cls):
+    """Keeps section 4 meaningful: the s1 prompt names the class voltage, and that voltage is plausible."""
+    _, _, r = _at_first_step(cls)
+    v = CLASS_VOLTS[cls]
+    sp = SPECS[_spec_id(STEPS[0], cls)]
+    assert str(v) in r["say"] and sp["plausible_min"] <= v <= sp["plausible_max"], r["say"]
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+@pytest.mark.parametrize("form_index", range(5))
+def test_bare_class_voltage_reading_reaches_readback(cls, form_index):
+    v = CLASS_VOLTS[cls]
+    t = CLASS_VOLT_FORMS[v][form_index]
+    e, sid, _ = _at_first_step(cls)
+    r = e.turn(sid, t)
+    s = e.sessions[sid]
+    assert s.state == "CONFIRM_READING" and s.pending_value == v, f"{t!r}: {r['say']!r}"
+    assert r["say"] == f"Aapne {fmt(v, 'V')} bola. Sahi hai?", r["say"]
+    # By itself it confirms nothing: no trace entry, and the same line again (an echo of the read-back) is not a yes.
+    assert not s.trace
+    r = e.turn(sid, t)
+    assert s.state == "CONFIRM_READING" and not s.trace, f"{t!r} again: {r['say']!r}"
+    r = e.turn(sid, "haan")
+    assert s.trace and s.trace[-1]["step"] == STEPS[0]["id"] and s.trace[-1]["reading"] is not None, r["say"]
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_echo_of_step_prompt_with_class_voltage_never_confirms_a_reading(cls):
+    """An actual echo of 'Theek hai, 48 volt scooter' may give a read-back, never a confirmed reading."""
+    e, sid, r = _at_first_step(cls)
+    for prompt in (r["say"], r.get("say_spoken") or r["say"]):
+        head = " ".join(prompt.split()[:4])
+        e.turn(sid, head)
+        assert not e.sessions[sid].trace, head
+
+
+def _prompt_numbers_in_range(prompt, spec):
+    nums = {float(w) for w in _tokens(normalize_number_speech(prompt.lower())) if re.fullmatch(r"\d+(?:\.\d+)?", w)}
+    return sorted(n for n in nums if spec["plausible_min"] <= n <= spec["plausible_max"])
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+@pytest.mark.parametrize("step_index", range(len(STEPS)), ids=[st["id"] for st in STEPS])
+def test_any_plausible_number_in_a_step_prompt_can_be_read(cls, step_index):
+    """Generalises the s1 case: every plausible number the engine just said at a step can be entered as a reading."""
+    e, sid = _at_class_readback(cls)
+    r = e.turn(sid, "haan")
+    for step in STEPS[:step_index]:
+        value, unit = _mid(_spec_id(step, cls))
+        e.turn(sid, fmt(value, unit))
+        r = e.turn(sid, "haan")
+    step = STEPS[step_index]
+    assert e.sessions[sid].step_id == step["id"], r["say"]
+    spec = SPECS[_spec_id(step, cls)]
+    for prompt in {r["say"], r.get("say_spoken") or r["say"]}:
+        for n in _prompt_numbers_in_range(prompt, spec):
+            e2, sid2 = _at_class_readback(cls)
+            e2.turn(sid2, "haan")
+            for st in STEPS[:step_index]:
+                value, unit = _mid(_spec_id(st, cls))
+                e2.turn(sid2, fmt(value, unit))
+                e2.turn(sid2, "haan")
+            t = fmt(n, spec["unit"])
+            r2 = e2.turn(sid2, t)
+            assert e2.sessions[sid2].state == "CONFIRM_READING" and e2.sessions[sid2].pending_value == n, \
+                f"{t!r} after {prompt!r}: {r2['say']!r}"
