@@ -63,6 +63,9 @@ SOP_REASK_LEAD = "Main samjha nahi. Sirf haan ya nahi bolo. "
 SOP_QUESTION_LEAD = "Ye SOP safety checklist ka step hai. "
 SOP_LOCK_LINE = "Tab tak aage ke steps nahi bataunga. "
 NOT_REPEATED_LEAD = "Dhyan se suniye. "
+# The same re-ask at a class or reading read-back: the pending class or reading is kept.
+READBACK_REASK_LEAD = SOP_REASK_LEAD
+CLASS_FIRST_LEAD = "Pehle vehicle class confirm karo. "
 # A request to hear the current prompt again ("phir se bolo", "kya bola?"): never an answer, never a reading.
 REPEAT_WORDS = ["phir se", "fir se", "phirse", "firse", "dobara bolo", "dubara bolo", "dobara batao", "dubara batao",
                 "ek baar aur", "ek baar phir", "ek bar aur", "ek bar phir", "repeat", "kya bola", "kya kaha",
@@ -990,7 +993,7 @@ class Engine:
             # Every DS-1 number is for a supported scooter, so none is spoken before the class is confirmed,
             # including the class-independent fuse/thermistor/aux values (never for an e-rickshaw).
             if s.state == "CONFIRM_CLASS":
-                return self._reply(s, "Pehle vehicle class confirm karo. " + self._class_readback(s), "yes_no",
+                return self._reply(s, CLASS_FIRST_LEAD + self._class_readback(s), "yes_no",
                                    notice="withheld")
             if not s.class_confirmed:
                 if spec.get("vehicle_class"):
@@ -1116,6 +1119,9 @@ class Engine:
                 and self.corpus.detect_class(t, bare_number=True) in (None, s.vehicle_class)):
             s.record("question_at_readback", heard=t, at="confirm_class")
             return self._reply(s, self._class_readback(s), "yes_no")
+        if not is_yes(t) and self._unclear_at_readback(t):  # "hmm", "achha", "ji": the class stays pending
+            s.record("readback_unclear", heard=t, at="confirm_class")
+            return self._readback_reask(s, self._class_readback(s))
         # A question or a yes naming another class ("haan 72 volt") takes the reject/switch path below.
         if (is_yes(t) and not is_question(t)
                 and self.corpus.detect_class(t, bare_number=True, named_only=True) in (None, s.vehicle_class)):
@@ -1133,6 +1139,24 @@ class Engine:
             s.state = "CONFIRM_CLASS"
             return self._reply(s, self._class_readback(s), "yes_no")
         return self._reply(s, "Theek hai. " + CLASS_QUESTION, "class")
+
+    def _unclear_at_readback(self, t: str) -> bool:
+        """Neither a yes nor a no at a read-back, and nothing that could be a new value: no number (digits or
+        spoken), no open-circuit word and no vehicle class. Such a reply keeps what is pending."""
+        return (not is_no(t) and not has_literal_digits(normalize_number_speech(t)) and not _has_word(t, OPEN_WORDS)
+                and self.corpus.detect_class(t, bare_number=True) is None)
+
+    def _readback_reask(self, s: Session, readback: str) -> dict:
+        """'Answer yes or no', then the read-back as it was last said (its lead too: "Shukriya, SOP checklist
+        complete. Aapne 48 volt scooter bola. Sahi hai?"), never word for word the previous reply."""
+        last = next((e["text"] for e in reversed(s.log) if e["kind"] == "said"), "")
+        leads = (NOT_REPEATED_LEAD, READBACK_REASK_LEAD, ECHO_REPLY, REPEAT_LEAD, CLASS_FIRST_LEAD)
+        while any(last.startswith(lead) for lead in leads):  # earlier re-ask leads are not said again
+            last = last[len(next(lead for lead in leads if last.startswith(lead))):]
+        # A lead holding a number (a spec answer) is never said again here: it would lose its citation.
+        prompt = (last if last.endswith(readback) and not has_literal_digits(last[:-len(readback)])
+                  else readback)
+        return self._reply(s, self._not_repeated(s, READBACK_REASK_LEAD + prompt), "yes_no")
 
     def _parses_as_reading(self, s: Session, t: str, prompts: tuple[str | None, ...]) -> bool:
         """At AWAIT_READING only: the line is a bare reading of the current step, so it is never an echo.
@@ -1179,6 +1203,9 @@ class Engine:
         if not is_no(t) and is_question(t):  # a question is neither yes nor no: the reading stays pending
             s.record("question_at_readback", heard=t, at="confirm_reading")
             return self._reply(s, self._repeat_prompt(s), "yes_no")
+        if not is_yes(t) and self._unclear_at_readback(t):  # "hmm", "achha", "ji": the reading stays pending
+            s.record("readback_unclear", heard=t, at="confirm_reading")
+            return self._readback_reask(s, self._repeat_prompt(s))
         if not is_yes(t):
             s.pending_value = None
             s.state = "AWAIT_READING"
