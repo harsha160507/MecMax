@@ -416,7 +416,7 @@ def is_sop_negation(text: str) -> bool:
     if is_no(unicodedata.normalize("NFC", text.lower())):
         return True
     # Joined English "not" too ("keynot", "notdiya"), but not inside a word ("note", "notebook", "notice").
-    return any(w in SOP_NEGATION_TOKENS or w.endswith(_NEGATION_JOINED) or w.startswith("nahi")
+    return any(w in SOP_NEGATION_TOKENS or w.endswith(_NEGATION_JOINED) or "nahi" in w
                or (len(w) > 3 and (w.endswith("not") or re.match(r"not(?![ei])", w)))
                for w in _soft_tokens(text))
 
@@ -439,13 +439,19 @@ def is_not_done(text: str, checklist: list[dict], hedges: list[str] = ()) -> boo
     if any(_has_run(soft, h) for h in hedges):
         return True
     roots = _LIGHT_ROOTS | {_item_stem(c["say"]) for c in checklist}
+    preds = [item_predicate(c["say"]) for c in checklist]
     for i, w in enumerate(soft):
         nxt = soft[i + 1] if i + 1 < len(soft) else ""
         if _NOT_DONE_TOKEN.fullmatch(w):
             return True
         if re.fullmatch(r".+t[aei]", w) and nxt in _AUX_PRESENT and w not in _VALUE_UNITS:  # "nikalta hoon"
             return True
-        if w.endswith(("na", "ne")) and phonetic_key(w[:-2]) in roots:  # infinitive: "karna", "nikalne"
+        if w.endswith(("na", "ne")) and phonetic_key(w[:-2]).rstrip("a") in roots:  # "karna", "करना", "nikalne"
+            return True
+        # Obligation "<verb>-na hai" ("intezaarna hai", "wait karna hai"), unless it is an item's own done form
+        # ("pehna hai" = worn).
+        if (w.endswith("na") and nxt in COPULA_TOKENS
+                and not any(re.fullmatch(p, phonetic_key(w)) for p in preds)):
             return True
         if w in ("wala", "vala", "wali", "vali", "wale", "vale") and i and soft[i - 1].endswith("ne"):
             return True

@@ -34,3 +34,13 @@ def test_joined_negation_never_confirms(k, t):
 @pytest.mark.parametrize("t", ["haan note kar liya", "notebook mein likh liya, kar diya"])
 def test_words_containing_not_are_not_a_negation(k, t):
     _assert_yes(k, t)
+
+
+# ---- reviewer fuzzer follow-up: "nahi" joined inside a token ("intezaarnahikiya") -----------------------------
+INNER_NEG = [(k, f"{_main(c['id'])}nahi{PRED[c['id']][0][-1]}") for k, c in enumerate(CHECKLIST)]
+INNER_NEG += [(k, t) for k in range(len(CHECKLIST)) for t in ("ok intezaarnahikiya", "theek waitnahinkiya")]
+
+
+@pytest.mark.parametrize("k,t", INNER_NEG, ids=[f"{IDS[k]}:{t!r}" for k, t in INNER_NEG])
+def test_negation_inside_a_joined_token_never_confirms(k, t):
+    _assert_not_yes(k, t)
