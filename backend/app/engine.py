@@ -54,6 +54,8 @@ TELL_WORDS = ["batao", "बताओ"]
 NOTE_WORDS = ["customer note", "note bana", "voice note", "customer", "grahak", "message bana"]
 RESET_WORDS = ["reset", "shuru se", "naya job", "new job", "restart"]
 ECHO_REPLY = "Ye meri apni awaaz lagti hai. Kripya khud jawab do. "
+# No yes/no word in it, so the mechanic's real "haan" next is never a run of this reply (T3 owns the wording).
+BARE_COPULA_REPLY = "Pura jawab bolo. "
 # A request to hear the current prompt again ("phir se bolo", "kya bola?"): never an answer, never a reading.
 REPEAT_WORDS = ["phir se", "fir se", "phirse", "firse", "dobara bolo", "dubara bolo", "dobara batao", "dubara batao",
                 "ek baar aur", "ek baar phir", "ek bar aur", "ek bar phir", "repeat", "kya bola", "kya kaha",
@@ -390,6 +392,12 @@ def is_sop_yes(text: str, item: dict, checklist: list[dict]) -> bool:
     if any(_span_match(p, keys) for p in {item_predicate(o["say"]) for o in checklist} - {own}):
         return False
     return is_generic_yes(text) or _span_match(own, keys)
+
+
+def is_bare_copula(text: str) -> bool:
+    """'hai', 'है', 'hain': the tail of every checklist prompt, and no answer by itself."""
+    soft = _soft_tokens(text)
+    return bool(soft) and all(w in COPULA_TOKENS for w in soft)
 
 
 def _load_number_words() -> tuple[dict[str, int], set[str], set[str], set[str]]:
@@ -730,6 +738,13 @@ class Engine:
         last_said = last["text"] if last else None
         last_spoken = last.get("spoken") if last else None
         s.record("heard", text=text)
+
+        # A bare copula ("hai", "है") is a 1-token run of every checklist prompt tail, so it may be an echo, and it
+        # is no answer by itself: never a confirmation, and a re-ask that is not the echo reply.
+        if s.state == "SAFETY" and is_bare_copula(t):
+            item = self.tree["safety_checklist"][s.safety_index]
+            s.record("safety_not_confirmed", item=item["id"], reason="bare_copula")
+            return self._reply(s, BARE_COPULA_REPLY + item["say"], "yes_no")
 
         # Echo defence: with auto re-listen the mic can hear Mecmax's own prompt. Never let it count as a
         # confirmation or a reading. (INTAKE and ASK_CLASS are left out: genuine answers there repeat the prompt's
