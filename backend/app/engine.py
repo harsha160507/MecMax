@@ -347,6 +347,43 @@ def item_predicate(say: str) -> str:
     return re.escape(last) + f"{_LIGHT_DONE}?{_COPULA_KEY}"
 
 
+def item_objects(say: str) -> set[str]:
+    """Phonetic keys of the nouns an item's question is about, from its own text: up to two words just before
+    the predicate, across "ya"/"aur", stopping at a number ("ignition key", "MCB ya disconnect", "Insulated
+    gloves", "minute" in "paanch minute wait kiya")."""
+    words = _tokens(say.split(":", 1)[-1])
+    while words and words[-1] in COPULA_TOKENS:
+        words.pop()
+    words = words[:-2] if len(words) > 1 and re.fullmatch(_LIGHT_DONE, phonetic_key(_soft_key(words[-1])))         else words[:-1]
+    objs: list[str] = []
+    while words and len(objs) < 2:
+        w = words.pop()
+        if w in ("ya", "aur", "or"):
+            continue
+        if normalize_number_speech(w).isdigit():
+            break
+        objs.append(phonetic_key(_soft_key(_romanize(w))))
+    return {o for o in objs if o}
+
+
+def _names_object(keys: list[str], objects: set[str]) -> bool:
+    return any(k == o or (len(o) >= 3 and (k.startswith(o) or o.startswith(k) and len(k) >= 3))
+               for k in keys for o in objects)
+
+
+def is_own_done_alone(text: str, item: dict) -> bool:
+    """The whole reply is the item's own done form ("off hai", "nikal diya", "पहने हैं"), optionally after a
+    spelled duration ("paanch minute wait kiya hai"). It may be a run of the prompt tail, but it is what the
+    mechanic says, so it is not an echo. A digit ("5 minute wait kiya hai") is not exempt: Chrome writes the
+    prompt's spoken number as digits, so that form is the mic hearing Mecmax."""
+    if has_literal_digits(text):
+        return False
+    toks = _tokens(normalize_number_speech(text))
+    if len(toks) > 2 and toks[0].isdigit() and toks[1] in _VALUE_UNITS:
+        toks = toks[2:]
+    return bool(re.fullmatch(item_predicate(item["say"]), "".join(_keys(" ".join(toks)))))
+
+
 def _values(text: str) -> set[str]:
     """Numbers said as values: literal digits, or a number word before a unit ("teen minute")."""
     literal = has_literal_digits(text)
@@ -379,7 +416,8 @@ def is_sop_yes(text: str, item: dict, checklist: list[dict]) -> bool:
 
     Never on a negation, a question, a value the item's own prompt did not say ("3 minute", "48 volt"), a state
     the item lists as contradicting it (tree data, e.g. "on" for key off) or another item's action in a done
-    form ("pehne hain" at key off). Otherwise a generic yes, or this item's own action in a done form."""
+    form without this item's own object ("pehne hain" at key off; "MCB off kar diya" at the MCB item is a yes).
+    Otherwise a generic yes, or this item's own action in a done form."""
     if is_sop_negation(text) or is_question(text):
         return False
     if not _values(text) <= _values(item["say"]):
@@ -389,7 +427,12 @@ def is_sop_yes(text: str, item: dict, checklist: list[dict]) -> bool:
         return False
     keys = _keys(text)
     own = item_predicate(item["say"])
-    if any(_span_match(p, keys) for p in {item_predicate(o["say"]) for o in checklist} - {own}):
+    others = {item_predicate(o["say"]) for o in checklist} - {own}
+    if _names_object(keys, item_objects(item["say"])):
+        # The reply names this item's own object, so another item's verb describes this one: "MCB off kar diya",
+        # "key nikal di" (key removed: the ignition is off).
+        return is_generic_yes(text) or any(_span_match(p, keys) for p in others | {own})
+    if any(_span_match(p, keys) for p in others):  # "pehne hain" at key off: another item's action
         return False
     return is_generic_yes(text) or _span_match(own, keys)
 
@@ -754,7 +797,9 @@ class Engine:
         # ("Theek hai, 48 volt scooter. ..." and a real 48 volt charger output). It goes on to the plausibility
         # check and the read-back, which still needs the mechanic's own yes, so an echo there confirms nothing.
         if (s.state in ECHO_GUARDED_STATES and not self._parses_as_reading(s, t, (last_said, last_spoken))
-                and (is_echo(t, last_said) or is_echo(t, last_spoken))):
+                and (is_echo(t, last_said) or is_echo(t, last_spoken))
+                and not (s.state == "SAFETY"
+                         and is_own_done_alone(t, self.tree["safety_checklist"][s.safety_index]))):
             s.record("echo_ignored", heard=text)
             say = ECHO_REPLY + (last_said if not last_said.startswith(ECHO_REPLY) else last_said[len(ECHO_REPLY):])
             return self._reply(s, say, self._awaiting(s))

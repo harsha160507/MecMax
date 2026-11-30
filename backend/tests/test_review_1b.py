@@ -18,15 +18,16 @@ def test_cr1_short_echo_tails_do_not_tick_sop_items():
     e = Engine()
     sid, r = run(e, ["scooter charge nahi ho raha", "haan"])
     assert e.sessions[sid].safety_index == 1  # prompt now: "... MCB ya disconnect nikal diya hai?"
+    # Changed by user decision in Phase T2 ("accept tail, keep guard"): the item's own done form said alone
+    # ("nikal diya", "pehne hain") is the mechanic's answer and confirms the item, though it is a run of the prompt
+    # tail. A tail without the item's own verb ("kiya hai") is still an echo and ticks nothing.
     r = e.turn(sid, "nikal diya")
-    assert e.sessions[sid].safety_index == 1 and r["state"] == "SAFETY"
-    e.turn(sid, "haan")  # genuine answer -> prompt: "Insulated gloves pehne hain?"
+    assert e.sessions[sid].safety_index == 2  # -> prompt: "Insulated gloves pehne hain?"
     r = e.turn(sid, "pehne hain")
-    assert e.sessions[sid].safety_index == 2
-    e.turn(sid, "haan")  # -> "Disconnect ke baad paanch minute wait kiya hai?"
+    assert e.sessions[sid].safety_index == 3  # -> "Disconnect ke baad paanch minute wait kiya hai?"
     r = e.turn(sid, "kiya hai")
     assert e.sessions[sid].safety_index == 3 and r["state"] == "SAFETY"
-    assert sum(1 for x in e.sessions[sid].log if x["kind"] == "echo_ignored") == 3
+    assert sum(1 for x in e.sessions[sid].log if x["kind"] == "echo_ignored") == 1
 
 
 def test_cr1_echo_of_class_readback_does_not_confirm_class():
