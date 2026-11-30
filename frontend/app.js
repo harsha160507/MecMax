@@ -158,7 +158,7 @@ async function loadMode() {
 async function send(text) {
   if (!text.trim()) return;
   lastHeard = text;
-  $("heard").textContent = "🗣️ " + text;
+  showHeard("🗣️ " + text);
   const r = await api("/api/turn", { session_id: sessionId, text });
   render(r);
   await speakReply(r.say_spoken || r.say);  // the screen shows Roman `say`; the voice reads Devanagari
@@ -189,7 +189,7 @@ async function refreshLog() {
 async function downloadLog() {
   if (!sessionId) return;
   const res = await fetch(`/api/session/${sessionId}/log`);
-  if (!res.ok) { $("heard").textContent = "Job log nahi mila (session expired?). New job dabao."; return; }
+  if (!res.ok) { showHeard("Job log nahi mila (session expired?). New job dabao.", true); return; }
   const blob = new Blob([JSON.stringify(await res.json(), null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -218,14 +218,27 @@ const NO_SPEECH = "Kuch sunai nahi diya. Mic ke paas bolo. (Check the selected m
 const NO_SPEECH_STOP = "Kuch sunai nahi diya. Mic band. Tap to talk. (Check the selected mic in Chrome settings.)";
 const MIC_ABORTED = "Mic ruk gaya (aborted; another app or tab may have taken the mic). Tap to talk, or use the text box.";
 const MIC_NO_START = "Mic start nahi hua. Check Chrome's mic device and internet, or use the text box.";
+// SpeechRecognition error codes -> what the mechanic sees in #heard (never a silent failure).
+const MIC_ERRORS = {
+  "not-allowed": "Mic permission blocked. Click the 🔒 icon in the address bar → Microphone → Allow, then reload. Or use the text box.",
+  "service-not-allowed": "Mic blocked: Chrome speech service blocked (service-not-allowed). Click the 🔒 icon in the address bar → Microphone → Allow, then reload. Or use the text box.",
+  "network": "No internet: Chrome voice recognition needs internet (Google speech service). Check connection, or use the text box.",
+  "audio-capture": "No mic found, or another app is using it. Check Windows mic settings / plug in a mic. Or use the text box.",
+  "language-not-supported": "Hindi (hi-IN) voice recognition not available in this browser. Use Chrome, or type below.",
+};
+const micErrorText = (code) => MIC_ERRORS[code] || "Mic error: " + code + ". Tap to talk, or use the text box.";
+const NOT_SUPPORTED = "Voice not supported in this browser. Use Chrome or Edge, or type below.";
+const NOT_SECURE = "Mic needs a secure page: open Mecmax on https:// or http://localhost (a plain http://192.168.x.x address blocks the mic). Or use the text box.";
 
 function setTalk(on) {
   $("talk").classList.toggle("listening", on);
   $("talk").textContent = on ? "Sun raha hoon… (tap to stop)" : "🎙️ Tap to talk";
 }
 
-function showHeard(text) {
+// #heard shows what was heard and the mic status; isError marks a failure so it stands out (style.css .heard.error).
+function showHeard(text, isError) {
   $("heard").textContent = text;
+  $("heard").classList.toggle("error", !!isError);
 }
 
 const MIC_DELAY_MS = 300;          // pause after Mecmax stops speaking before the mic opens
@@ -247,33 +260,46 @@ function listen() {
   }
   ttsWaitSince = 0;
   try { rec.start(); } catch (err) {
-    if (err.name !== "InvalidStateError") stopListening("Mic error: " + err.name + ". Tap to talk, or use the text box.");
-    return; // InvalidStateError: already running (this turn's flags stay as they are)
+    if (err.name !== "InvalidStateError") {
+      stopListening("Mic error: " + err.name + (err.message ? " (" + err.message + ")" : "") + ". Tap to talk, or use the text box.", true);
+      return;
+    }
+    // InvalidStateError: a recognition is still running (its onend calls listen() again); this turn's flags stay.
+    // If none has started yet, the watchdog below still catches one that never ends or starts.
+    if (!micStarted && !startWatch) armStartWatch();
+    return;
   }
   gotResult = false;
   turnCounted = false;
   micStarted = false;
+  armStartWatch();
+}
+
+function armStartWatch() {
   clearTimeout(startWatch);
   startWatch = setTimeout(() => {
-    if (listening && !micStarted) stopListening(MIC_NO_START);
+    startWatch = null;
+    if (listening && !micStarted) stopListening(MIC_NO_START, true);
   }, MIC_START_TIMEOUT_MS);
 }
 
-function stopListening(note) {
+function stopListening(note, isError) {
   listening = false;
   ttsWaitSince = 0;
+  micStarted = false;
   clearTimeout(startWatch);
+  startWatch = null;
   stopAudio();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   try { rec.abort(); } catch {}
   setTalk(false);
-  if (note) showHeard(note);
+  if (note) showHeard(note, isError);
 }
 
 // A mic turn that heard nothing. The first shows a hint right away; the second in a row stops the mic.
 function silentTurn() {
-  if (++silentTurns >= 2) return stopListening(NO_SPEECH_STOP);
-  showHeard(NO_SPEECH);
+  if (++silentTurns >= 2) return stopListening(NO_SPEECH_STOP, true);
+  showHeard(NO_SPEECH, true);
 }
 
 if (SR) {
@@ -282,6 +308,7 @@ if (SR) {
   rec.interimResults = false;
   rec.onstart = rec.onaudiostart = () => {
     clearTimeout(startWatch);
+    startWatch = null;
     if (micStarted || !listening) return;
     micStarted = true;
     // Keep the last silent-turn hint (or the last heard line) on screen next to the status.
@@ -296,7 +323,7 @@ if (SR) {
     try {
       r = await send(e.results[0][0].transcript); // resolves after the reply is spoken
     } catch {
-      return stopListening(SERVER_ERROR);
+      return stopListening(SERVER_ERROR, true);
     } finally {
       busy = false;
     }
@@ -307,10 +334,9 @@ if (SR) {
   rec.onerror = (e) => {
     if (!listening) return; // after our own stopListening (its abort() fires "aborted"): nothing to report
     if (e.error === "no-speech") { turnCounted = true; return silentTurn(); }
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") return stopListening("Mic blocked: " + e.error + ". Use the text box.");
-    if (e.error === "aborted") return stopListening(MIC_ABORTED); // not ours (listening is still on): say so, don't loop
-    // Any other error (network, audio-capture, ...) stops the session instead of retrying in a loop.
-    stopListening("Mic error: " + e.error + ". Tap to talk, or use the text box.");
+    if (e.error === "aborted") return stopListening(MIC_ABORTED, true); // not ours (listening is still on): say so, don't loop
+    // Any other error (permission, network, audio-capture, ...) stops the session with its own message, no retry loop.
+    stopListening(micErrorText(e.error), true);
   };
   rec.onend = () => {
     // A turn that heard nothing (and had no no-speech error, counted already) is a silent turn too.
@@ -320,14 +346,17 @@ if (SR) {
     }
     listen(); // onresult handles the normal path; listen() is a no-op while busy or stopped
   };
+  if (window.isSecureContext === false) showHeard(NOT_SECURE, true);
 } else {
   $("talk").textContent = "🎙️ Voice not supported here. Use Chrome, or type below.";
   $("talk").disabled = true;
+  showHeard(NOT_SUPPORTED, true);
 }
 
 $("talk").onclick = () => {
   if (!rec) return;
   if (listening) return stopListening("Mic band.");
+  if (window.isSecureContext === false) return showHeard(NOT_SECURE, true); // the browser would block the mic anyway
   stopAudio();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   listening = true;
@@ -338,7 +367,7 @@ $("talk").onclick = () => {
 $("typed").onsubmit = (e) => {
   e.preventDefault();
   if (listening) stopListening("Mic band (typed input).");
-  send($("text").value).catch(() => { $("heard").textContent = SERVER_ERROR; });
+  send($("text").value).catch(() => showHeard(SERVER_ERROR, true));
   $("text").value = "";
 };
 $("reset").onclick = start;
@@ -355,7 +384,7 @@ $("demo").onclick = async () => {
     await start();
     for (const line of DEMO_SCRIPT) { await send(line); await new Promise((r) => setTimeout(r, 400)); }
   } catch {
-    $("heard").textContent = SERVER_ERROR;
+    showHeard(SERVER_ERROR, true);
   }
 };
 

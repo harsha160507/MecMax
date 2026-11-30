@@ -244,6 +244,55 @@ const scenarios = {
     await h.fire("start");
     return result(h);
   },
+  async error_codes() {
+    const out = {};
+    for (const code of ["not-allowed", "service-not-allowed", "network", "audio-capture", "language-not-supported", "bad-grammar"]) {
+      const h = await boot();
+      await h.tap();
+      await h.fire("start");
+      await h.fire("error", { error: code });
+      await h.fire("end");
+      await h.advance(2000);
+      out[code] = h.state();
+    }
+    return out;
+  },
+  async unsupported_browser() {
+    const h = await boot({ sr: false });
+    await h.tap();
+    return result(h);
+  },
+  async insecure_context() {
+    const h = await boot({ secure: false });
+    const onLoad = h.state();
+    await h.tap();
+    return { onLoad, afterTap: h.state() };
+  },
+  async start_throws() {
+    const h = await boot();
+    h.rec.throwOnStart = { name: "NotAllowedError", message: "Permission dismissed" };
+    await h.tap();
+    return result(h);
+  },
+  async start_invalid_state_is_quiet() {
+    const h = await boot();
+    h.rec.throwOnStart = { name: "InvalidStateError", message: "already started" };
+    await h.tap();
+    const quiet = h.state();
+    await h.advance(4500); // never ends or starts: the watchdog still reports it
+    return { quiet, stuck: h.state() };
+  },
+  async heard_line_clears_error_style() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("error", { error: "no-speech" });
+    const hint = h.state();
+    await h.fire("end");
+    await h.fire("start");
+    await h.fire("result", { results: [[{ transcript: "haan" }]] });
+    return { hint, heardLine: h.state() };
+  },
 };
 
 const only = process.argv.slice(3);

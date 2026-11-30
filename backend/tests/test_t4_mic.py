@@ -131,3 +131,60 @@ def test_every_speech_synthesis_cancel_is_guarded():
         fn_start = max(fn_start, JS.rfind("\nasync function ", 0, m.start()))
         guarded = guarded or '"speechSynthesis" in window' in JS[fn_start: m.start()]
         assert guarded, f"unguarded speechSynthesis.cancel(): {line.strip()}"
+
+
+# ---- cause 3: a clear on-screen message for each failure ----
+
+ERROR_TEXT = {
+    "not-allowed": ["Mic permission blocked", "🔒", "Microphone", "Allow", "reload", "text box"],
+    "service-not-allowed": ["Chrome speech service blocked", "🔒", "Allow", "text box"],
+    "network": ["No internet", "Google speech service", "text box"],
+    "audio-capture": ["No mic found", "another app", "Windows mic settings"],
+    "language-not-supported": ["Hindi (hi-IN)", "not available", "Use Chrome", "type below"],
+    "bad-grammar": ["Mic error: bad-grammar", "Tap to talk", "text box"],
+}
+
+
+@pytest.mark.parametrize("code", sorted(ERROR_TEXT))
+def test_each_error_code_shows_its_message_and_stops(runs, code):
+    r = runs["error_codes"][code]
+    for part in ERROR_TEXT[code]:
+        assert part in r["heard"], f"{code}: {part!r} missing from {r['heard']!r}"
+    assert not r["listening"] and r["starts"] == 1, f"{code}: the mic must stop, not retry in a loop"
+    assert "error" in r["heardClass"].split()
+
+
+def test_unsupported_browser_message(runs):
+    r = runs["unsupported_browser"]
+    assert r["talkDisabled"]
+    assert "Voice not supported in this browser. Use Chrome or Edge, or type below." in r["heard"]
+
+
+def test_insecure_context_message(runs):
+    r = runs["insecure_context"]
+    for s in (r["onLoad"], r["afterTap"]):
+        assert "https" in s["heard"] and "localhost" in s["heard"]
+    assert r["afterTap"]["starts"] == 0 and not r["afterTap"]["listening"]
+
+
+def test_start_exception_shows_name_and_message(runs):
+    r = runs["start_throws"]
+    assert "NotAllowedError" in r["heard"] and "Permission dismissed" in r["heard"]
+    assert not r["listening"]
+
+
+def test_invalid_state_on_start_is_quiet_but_watched(runs):
+    r = runs["start_invalid_state_is_quiet"]
+    assert r["quiet"]["heard"] == "" and r["quiet"]["listening"]
+    assert "Mic start nahi hua" in r["stuck"]["heard"] and not r["stuck"]["listening"]
+
+
+def test_heard_line_clears_the_error_style(runs):
+    r = runs["heard_line_clears_error_style"]
+    assert "error" in r["hint"]["heardClass"].split()
+    assert r["heardLine"]["heard"] == "🗣️ haan" and "error" not in r["heardLine"]["heardClass"].split()
+
+
+def test_error_style_exists():
+    css = (ROOT / "frontend" / "style.css").read_text(encoding="utf-8")
+    assert ".heard.error" in css
