@@ -12,7 +12,7 @@ All times are IST. Each block has a time box. If a block runs over, apply its cu
 | Theme: Livelihoods and small business | Deck §1–2 (independent mechanics' income) |
 | Public GitHub repo | Phase 5, step 1 (flip back to public) |
 | `docker compose up` starts and shows the main screen with **no secret keys**; keyed features may say "key not set" | Already true. Re-checked in Phase 1 (C6) and Phase 5 |
-| ~300+ lines of our own code | ~475 lines today (engine + API + frontend), plus tests. Re-counted in Phase 5 |
+| ~300+ lines of our own code | ~1,590 lines on 30 Nov (`backend/app` incl. providers, plus `frontend` HTML/JS/CSS), plus ~6,200 lines of tests. Re-counted in Phase 5 |
 | YouTube demo, up to 3 min | Phase 3 |
 | Pitch deck PDF, readable as text: problem/solution, users and how many, dependencies (voice tools, models) and what happens if they get costly or stop, launch plan | Phase 2 |
 | Optional live link (small bonus) | Phase 4 (cut first if behind) |
