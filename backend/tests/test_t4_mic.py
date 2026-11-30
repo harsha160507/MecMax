@@ -207,3 +207,19 @@ def test_long_note_played_while_listening_is_not_cut_and_the_mic_waits(runs):
     assert r["at8s"]["interrupted"] == 0, "the 5 s stuck-flag cap cut the note mid-sentence"
     assert r["at8s"]["starts"] == 1, "the mic opened while Mecmax was reading the note"
     assert r["at14s"]["interrupted"] == 0 and r["at14s"]["starts"] == 2 and r["at14s"]["listening"]
+
+
+# ---- review fix 3: Chrome's permission prompt is not a dead mic ----
+
+def test_open_permission_prompt_does_not_trip_the_watchdog(runs):
+    r = runs["perm_prompt_open_long"]
+    for s in (r["atTap"], r["at6s"]):
+        assert "Chrome is asking for mic permission: click Allow." in s["heard"]
+        assert s["listening"] and "Mic start nahi hua" not in s["heard"]
+    assert "Mic on" in r["allowed"]["heard"] and r["allowed"]["listening"]
+
+
+@pytest.mark.parametrize("name", ["perm_granted_keeps_watchdog", "perm_query_throws_keeps_watchdog"])
+def test_watchdog_kept_when_no_prompt_is_open(runs, name):
+    r = runs[name]
+    assert "Mic start nahi hua" in r["heard"] and not r["listening"]
