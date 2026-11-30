@@ -312,3 +312,48 @@ def test_any_plausible_number_in_a_step_prompt_can_be_read(cls, step_index):
             r2 = e2.turn(sid2, t)
             assert e2.sessions[sid2].state == "CONFIRM_READING" and e2.sessions[sid2].pending_value == n, \
                 f"{t!r} after {prompt!r}: {r2['say']!r}"
+
+
+# ---- 5. the echo of the previous step's result, in another unit, is still an echo ------------------------------------
+# From s2 on, the step prompt opens with the last result ("56.4 volt spec ke andar hai. ..." at s2_fuse, unit ohm;
+# "0.5 ohm spec ke andar hai. ..." at s3_thermistor, unit kilo-ohm). Its echo, or the bare number, must never be
+# offered as a reading of the new step ("Aapne 56.4 ohm bola", "Aapne 0.0005 kilo-ohm bola").
+def _at_step(cls, step_index):
+    e, sid = _at_class_readback(cls)
+    r = e.turn(sid, "haan")
+    for step in STEPS[:step_index]:
+        value, unit = _mid(_spec_id(step, cls))
+        e.turn(sid, fmt(value, unit))
+        r = e.turn(sid, "haan")
+    assert e.sessions[sid].state == "AWAIT_READING" and e.sessions[sid].step_id == STEPS[step_index]["id"], r["say"]
+    return e, sid, r
+
+
+def _previous_result_echoes(cls, step_index):
+    _, _, r = _at_step(cls, step_index)
+    prev = STEPS[step_index - 1]
+    value, unit = _mid(_spec_id(prev, cls))
+    said = fmt(value, unit)
+    assert r["say"].startswith(said), r["say"]  # the prompt opens with the previous result
+    n_unit_toks = len(said.split())
+    roman = " ".join(r["say"].split()[:n_unit_toks])
+    dev = " ".join(r["say_spoken"].split()[:n_unit_toks])
+    bare = said.split()[0]
+    return [roman, dev, bare]
+
+
+PREV_ECHO_CASES = [(cls, i, k) for cls in CLASSES for i in range(1, len(STEPS)) for k in range(3)]
+
+
+@pytest.mark.parametrize("cls,step_index,k", PREV_ECHO_CASES,
+                         ids=[f"{c}-{STEPS[i]['id']}-{['roman', 'devanagari', 'bare'][k]}" for c, i, k in PREV_ECHO_CASES])
+def test_echo_of_previous_result_is_not_a_reading_of_the_new_step(cls, step_index, k):
+    t = _previous_result_echoes(cls, step_index)[k]
+    e, sid, _ = _at_step(cls, step_index)
+    r = e.turn(sid, t)
+    s = e.sessions[sid]
+    assert s.state == "AWAIT_READING" and s.pending_value is None, f"{t!r} at {STEPS[step_index]['id']}: {r['say']!r}"
+    assert r["say"].startswith(ECHO_REPLY), r["say"]
+    n_trace = len(s.trace)
+    e.turn(sid, "haan")
+    assert len(s.trace) == n_trace and s.pending_value is None, t
