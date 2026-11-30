@@ -215,6 +215,35 @@ const scenarios = {
     await h.fire("start");
     return { afterReply, relistened: h.state() };
   },
+  async tts_stuck_speaking_does_not_block_forever() {
+    const h = await boot();
+    h.tts.speaking = true;
+    h.tts.stuck = true; // cancel() does not clear it (the Windows bug)
+    await h.tap();
+    const at3s = (await h.advance(3000), h.state());
+    await h.advance(3000);
+    return { at3s, at6s: h.state() };
+  },
+  async tts_real_speech_still_waits() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("result", { results: [[{ transcript: "haan" }]] });
+    await h.fire("end");
+    // Another utterance is still being spoken when listen() runs (e.g. the note's Play): the mic waits.
+    h.tts.speaking = true;
+    await h.advance(2500);
+    const whileSpeaking = h.state();
+    h.tts.speaking = false;
+    await h.advance(600);
+    return { whileSpeaking, afterSpeech: h.state() };
+  },
+  async no_speech_synthesis_tap_works() {
+    const h = await boot({ speechSynthesis: false });
+    await h.tap();
+    await h.fire("start");
+    return result(h);
+  },
 };
 
 const only = process.argv.slice(3);
