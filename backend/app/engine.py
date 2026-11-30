@@ -306,8 +306,9 @@ _LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|oga?ya)"
 _COPULA_KEY = r"(?:a|an)?"  # hai / hain
 # A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
 _GENERIC_DONE = r"(?:kar[ld]ia?|oga?ya|kia)"
-# After a done form, a token that carries the verb on in a non-done form ("off kar do", "off karna hai").
-_CONTINUES = re.compile(r"(?:kar|kr|ja|ra|o$|do$|lo$|dana$|lana$)")
+# After a done form, a later bare light verb leaves it unfinished ("off kar", "off ho ..."); the not-done aspect
+# forms ("off kar do", "off karna hai", "off ho jayega") are caught anywhere by is_not_done.
+_CONTINUES = re.compile(r"kar|kr|o|ja|ra")
 COPULA_TOKENS = {"hai", "hain"}
 SOP_NEGATION_TOKENS = {"nahi", "nahin", "nhi", "nai", "na", "mat", "not", "no"}
 _NEGATION_JOINED = ("nahi", "nahin", "nhi")
@@ -324,7 +325,7 @@ def _span_match(pattern: str, keys: list[str]) -> bool:
     rx = re.compile(pattern)
     for a in range(len(keys)):
         for b in range(a + 1, len(keys) + 1):
-            if rx.fullmatch(joined[bounds[a]:bounds[b]]) and not (b < len(keys) and _CONTINUES.match(keys[b])):
+            if rx.fullmatch(joined[bounds[a]:bounds[b]]) and not any(_CONTINUES.fullmatch(k) for k in keys[b:]):
                 return True
     return False
 
@@ -345,6 +346,17 @@ def item_predicate(say: str) -> str:
     if len(last) > 2 and last[-1] in "aiu":  # participle: "pana" (pehne), stem "pan" (pehen)
         return f"(?:{re.escape(last)}|{re.escape(last[:-1])}{_LIGHT_DONE}){_COPULA_KEY}"
     return re.escape(last) + f"{_LIGHT_DONE}?{_COPULA_KEY}"
+
+
+def _item_stem(say: str) -> str:
+    """The phonetic key of an item's main verb stem: "of", "nikal", "pan" (pehne), "vat" (wait kiya)."""
+    words = _soft_tokens(say.split(":", 1)[-1])
+    while words and words[-1] in COPULA_TOKENS:
+        words.pop()
+    last = phonetic_key(words[-1])
+    if re.fullmatch(_LIGHT_DONE, last) and len(words) > 1:
+        return phonetic_key(words[-2])
+    return last[:-1] if len(last) > 2 and last[-1] in "aiu" else last
 
 
 def item_objects(say: str) -> set[str]:
@@ -404,6 +416,37 @@ def is_sop_negation(text: str) -> bool:
                for w in _soft_tokens(text))
 
 
+# Not-done aspect by morphology on the soft key (grammar patterns, not a list of replies): future (-unga, -enge,
+# -ega), presumptive (hoga, honge), progressive (raha, rahe, rha), request / imperative (karo, kar do, kar lo,
+# dijiye, joined "nikaldo"). Habitual ("karta hoon"), infinitive ("karna", "karne wala") in is_not_done.
+_NOT_DONE_TOKEN = re.compile(r".*(?:unga|ungi|unge|enge|ange|oge|ega|egi|onge|oga|ogi)"
+                             r"|.*(?:raha|rahe|rahi|rha|rhe|rhi)"
+                             r"|.*(?:karo|kro|dijiye|dijie|kijiye|kijie|lijiye|lijie|rukiye|rukie)"
+                             r"|.{2,}(?:do|lo)|do|lo|dena|lena|karta|karte|karti|sakta|sakte|sakti")
+_AUX_PRESENT = {"hun", "hu", "hon", "hai", "hain"}
+_LIGHT_ROOTS = {"kar", "o", "da", "la", "ruk"}  # phonetic keys of kar-, ho-, de-, le-, ruk-
+
+
+def is_not_done(text: str, checklist: list[dict], hedges: list[str] = ()) -> bool:
+    """The reply says the action is not done yet, anywhere in it: a future, presumptive, progressive, habitual,
+    request or infinitive verb form, or a hedge / delay word from the tree data ("shayad", "baad mein", "ruko")."""
+    soft = _soft_tokens(text)
+    if any(_has_run(soft, h) for h in hedges):
+        return True
+    roots = _LIGHT_ROOTS | {_item_stem(c["say"]) for c in checklist}
+    for i, w in enumerate(soft):
+        nxt = soft[i + 1] if i + 1 < len(soft) else ""
+        if _NOT_DONE_TOKEN.fullmatch(w):
+            return True
+        if re.fullmatch(r".+t[aei]", w) and nxt in _AUX_PRESENT and w not in _VALUE_UNITS:  # "nikalta hoon"
+            return True
+        if w.endswith(("na", "ne")) and phonetic_key(w[:-2]) in roots:  # infinitive: "karna", "nikalne"
+            return True
+        if w in ("wala", "vala", "wali", "vali", "wale", "vale") and i and soft[i - 1].endswith("ne"):
+            return True
+    return any(k.endswith("~") for k in _keys(text))  # "pehenne", "pehnna": infinitive (see _keys)
+
+
 def is_generic_yes(text: str) -> bool:
     """A yes word (YES_WORDS, matched in either script) or a bare perfective light verb ("kar liya", "हो गया")."""
     soft = _soft_tokens(text)
@@ -411,14 +454,15 @@ def is_generic_yes(text: str) -> bool:
             or _span_match(_GENERIC_DONE, _keys(text)))
 
 
-def is_sop_yes(text: str, item: dict, checklist: list[dict]) -> bool:
+def is_sop_yes(text: str, item: dict, checklist: list[dict], hedges: list[str] = ()) -> bool:
     """The reply confirms this checklist item.
 
     Never on a negation, a question, a value the item's own prompt did not say ("3 minute", "48 volt"), a state
     the item lists as contradicting it (tree data, e.g. "on" for key off) or another item's action in a done
     form without this item's own object ("pehne hain" at key off; "MCB off kar diya" at the MCB item is a yes).
+    A not-done verb form or a hedge anywhere is never a yes ("off dunga", "haan kar raha hoon", "shayad off hai").
     Otherwise a generic yes, or this item's own action in a done form."""
-    if is_sop_negation(text) or is_question(text):
+    if is_sop_negation(text) or is_question(text) or is_not_done(text, checklist, hedges):
         return False
     if not _values(text) <= _values(item["say"]):
         return False
@@ -949,7 +993,7 @@ class Engine:
     def _on_safety(self, s: Session, t: str) -> dict:
         checklist = self.tree["safety_checklist"]
         item = checklist[s.safety_index]
-        if not is_sop_yes(t, item, checklist):  # "kya key off hai?" is a question, not a confirmation
+        if not is_sop_yes(t, item, checklist, self.tree.get("sop_hedge_words", [])):  # "kya key off hai?" is a question, not a confirmation
             s.record("safety_not_confirmed", item=item["id"])
             return self._reply(s, "Jab tak ye confirm nahi hota, main aage ke steps nahi bataunga. " + item["say"],
                                "yes_no")
