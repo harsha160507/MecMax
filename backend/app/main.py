@@ -20,6 +20,7 @@ JOB_LOG_DISCLAIMER = ("Prototype. Fictional DS-1 sample data. SOP checklist answ
 class Turn(BaseModel):
     session_id: str
     text: str
+    prompt_played: bool = False  # U4: the mic was closed while the last prompt played (see Engine.turn)
 
 
 class TtsRequest(BaseModel):
@@ -56,7 +57,7 @@ def new_session():
 def turn(body: Turn):
     if body.session_id not in engine.sessions:
         raise HTTPException(404, "unknown session")
-    return engine.turn(body.session_id, body.text)
+    return engine.turn(body.session_id, body.text, prompt_played=body.prompt_played)
 
 
 @app.get("/api/session/{session_id}/log")

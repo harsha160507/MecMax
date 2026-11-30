@@ -191,6 +191,19 @@ def _echo_tokens(heard_toks: list[str], said_toks: list[str]) -> bool:
     return not (_has_word(" ".join(extra), YES_WORDS) or _has_word(" ".join(extra), NO_WORDS))
 
 
+def is_tail_reply(heard: str, last_said: str | None) -> bool:
+    """A short reply (at most ECHO_TAIL_TOKENS tokens) that is a run of the prompt's last ECHO_TAIL_TOKENS tokens
+    ("सही है" after "...Sahi hai?"). With the frontend's prompt_played flag it is the mechanic's own answer: the mic
+    was closed while the prompt played. A longer run of the prompt stays an echo either way."""
+    if not last_said:
+        return False
+    for h, p in ((heard, last_said), (normalize_number_speech(heard), normalize_number_speech(last_said))):
+        toks = _tokens(h)
+        if 0 < len(toks) <= ECHO_TAIL_TOKENS and _contains_run(_tokens(p)[-ECHO_TAIL_TOKENS:], toks):
+            return True
+    return False
+
+
 def clean_heard(text: str | None) -> str:
     """Make heard text safe to store in the job log: valid UTF-8 (a lone surrogate becomes '?', so the log
     always encodes) and at most MAX_HEARD_CHARS long."""
@@ -962,7 +975,9 @@ class Engine:
         s.record("session_start")
         return s
 
-    def turn(self, session_id: str, text: str) -> dict:
+    def turn(self, session_id: str, text: str, prompt_played: bool = False) -> dict:
+        """One heard (or typed) line. `prompt_played`: the frontend kept the mic closed while the last prompt
+        played and reopened it after the audio ended, so a short reply from the prompt's tail is not an echo."""
         s = self.sessions[session_id]
         self.sessions.move_to_end(session_id)  # most recently used
         text = clean_heard(text)
@@ -988,6 +1003,7 @@ class Engine:
         # check and the read-back, which still needs the mechanic's own yes, so an echo there confirms nothing.
         if (s.state in ECHO_GUARDED_STATES and not self._parses_as_reading(s, t, (last_said, last_spoken))
                 and (is_echo(t, last_said) or is_echo(t, last_spoken))
+                and not (prompt_played and (is_tail_reply(t, last_said) or is_tail_reply(t, last_spoken)))
                 and not (s.state == "SAFETY"
                          and is_own_done_alone(t, self.tree["safety_checklist"][s.safety_index]))):
             s.record("echo_ignored", heard=text)

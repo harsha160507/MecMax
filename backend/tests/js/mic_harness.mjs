@@ -34,6 +34,7 @@ async function boot(opts = {}) {
   const timers = [];
   let now = 1_000_000, nextId = 1;
   const errors = [];
+  const turnBodies = []; // U4: the JSON body of every /api/turn
   const ctx = {
     console: { log() {}, warn() {}, error: (...a) => errors.push(a.join(" ")) },
     document: {
@@ -48,7 +49,8 @@ async function boot(opts = {}) {
     Audio: class { play() { return Promise.resolve(); } pause() {} },
     encodeURIComponent, JSON, Promise, Error, Math, Object, Array, String, Number, Boolean, Set, Map,
     isSecureContext: opts.secure !== false,
-    fetch: async (path) => {
+    fetch: async (path, init) => {
+      if (path === "/api/turn") turnBodies.push(JSON.parse(init.body));
       const bodies = {
         "/api/session": { session_id: "s1", say: "Namaste", state: "INTAKE", locked: false, sop_done: false, notice: "none" },
         "/api/health": { mode_label: "KEYLESS", tts: "browser" },
@@ -60,7 +62,7 @@ async function boot(opts = {}) {
   };
   // speakMs: how long each utterance speaks. cancel() interrupts the current one (onerror "interrupted").
   const tts = {
-    speaking: false, stuck: false, cancels: 0, spoken: [], interrupted: 0, speakMs: 10, current: null, timer: null,
+    speaking: false, stuck: false, noEnd: false, spokenWhileRecRunning: 0, cancels: 0, spoken: [], interrupted: 0, speakMs: 10, current: null, timer: null,
     cancel() {
       this.cancels++;
       const u = this.current;
@@ -71,6 +73,9 @@ async function boot(opts = {}) {
     },
     speak(u) {
       this.spoken.push(u.text);
+      const r = recs[0];
+      if (r && r.running && !r.aborting) this.spokenWhileRecRunning++; // U4: the mic must be closed first
+      if (this.noEnd) { this.speaking = true; ctx.setTimeout(() => { this.speaking = false; }, this.speakMs); return; }
       this.current = u;
       this.speaking = true;
       this.timer = ctx.setTimeout(() => {
@@ -99,6 +104,8 @@ async function boot(opts = {}) {
       this.aborting = true;
       // Like Chrome: abort() fires "aborted" then end, asynchronously; until end, start() throws InvalidStateError.
       ctx.setTimeout(() => {
+        // Already ended (the scenario fired Chrome's own end first): nothing more comes, like Chrome.
+        if (!this.running) { this.aborting = false; return; }
         this.onerror && this.onerror({ error: "aborted" });
         this.running = false; this.aborting = false;
         this.onend && this.onend();
@@ -120,7 +127,7 @@ async function boot(opts = {}) {
   await flush();
 
   const h = {
-    ctx, els, tts, errors,
+    ctx, els, tts, errors, turnBodies,
     get rec() { return recs[0]; },
     heard: () => (els.heard ? els.heard.textContent : ""),
     heardClass: () => (els.heard ? els.heard.className : ""),
@@ -384,6 +391,66 @@ const scenarios = {
     await h.tap();
     await h.advance(4500);
     return result(h);
+  },
+  // ---- U4: the mic is closed while Mecmax speaks, reopens ~400 ms after, and the server hears "played" ----
+  async u4_rec_stopped_before_tts() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    // The result arrives while Chrome's recognition is still running (no end yet): the reply must not play over it.
+    await h.fire("result", { results: [[{ transcript: "haan key off hai" }]] });
+    await h.advance(3000);
+    return result(h, { spokenWhileRecRunning: h.tts.spokenWhileRecRunning, spoken: h.tts.spoken.length });
+  },
+  async u4_play_note_stops_rec() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    h.ctx.document.getElementById("noteText").textContent = "Customer note.";
+    h.ctx.document.getElementById("play").onclick();
+    await h.advance(3000);
+    return result(h, { spokenWhileRecRunning: h.tts.spokenWhileRecRunning });
+  },
+  async u4_restart_400ms_after_reply() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    await h.fire("result", { results: [[{ transcript: "haan key off hai" }]] });
+    await h.fire("end");
+    await h.advance(10); // the fake reply speaks for 10 ms and fires onend
+    await h.advance(300);
+    const at300 = h.state();
+    await h.advance(300);
+    return { at300, at600: h.state() };
+  },
+  async u4_tts_end_never_fires() {
+    const h = await boot();
+    h.tts.noEnd = true; // onend never fires; the speaking flag clears after speakMs
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    await h.fire("result", { results: [[{ transcript: "haan key off hai" }]] });
+    await h.fire("end");
+    await h.advance(3000); // speak()'s poll fallback (~2 s for a short reply) + 400 ms, before the 4 s watchdog
+    return result(h);
+  },
+  async u4_played_flag_sent() {
+    const h = await boot();
+    await h.tap();
+    await h.fire("start");
+    await h.fire("audiostart");
+    await h.fire("result", { results: [[{ transcript: "haan key off hai" }]] });
+    await h.fire("end");
+    await h.advance(1000);
+    await h.fire("start");
+    await h.fire("audiostart");
+    await h.fire("result", { results: [[{ transcript: "सही है" }]] });
+    await h.fire("end");
+    await h.advance(1000);
+    return { turns: h.turnBodies };
   },
   async perm_query_throws_keeps_watchdog() {
     const h = await boot({ perm: "throws" });
