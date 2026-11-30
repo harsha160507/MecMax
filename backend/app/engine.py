@@ -305,7 +305,7 @@ def _keys(text: str) -> list[str]:
 _LIGHT_DONE = r"(?:(?:da)?dia?|lia?|kia?|kar[ld]ia?|oga?ya)"
 _COPULA_KEY = r"(?:a|an)?"  # hai / hain
 # A bare light-verb "done" with no main verb ("kar liya", "हो गया", "karliya") answers any checklist item.
-_GENERIC_DONE = r"(?:kar[ld]ia?|oga?ya|kia)"
+_GENERIC_DONE = r"(?:kar[ld]ia?|oga?ya)"
 # After a done form, a later bare light verb leaves it unfinished ("off kar", "off ho ..."); the not-done aspect
 # forms ("off kar do", "off karna hai", "off ho jayega") are caught anywhere by is_not_done.
 _CONTINUES = re.compile(r"kar|kr|o|ja|ra")
@@ -447,10 +447,24 @@ def is_not_done(text: str, checklist: list[dict], hedges: list[str] = ()) -> boo
     return any(k.endswith("~") for k in _keys(text))  # "pehenne", "pehnna": infinitive (see _keys)
 
 
-def is_generic_yes(text: str) -> bool:
-    """A yes word (YES_WORDS, matched in either script) or a bare perfective light verb ("kar liya", "हो गया")."""
+def sop_yes_words(checklist: list[dict]) -> list[str]:
+    """YES_WORDS that are a yes to any checklist item. A word that is an item's own verb ("pehne", "nikal diya")
+    goes through the item / other-item logic instead, and a bare light verb without kar/ho ("kiya") names no
+    action at all, so neither is a generic yes here."""
+    preds = [item_predicate(c["say"]) for c in checklist]
+
+    def item_specific(w: str) -> bool:
+        k = "".join(_keys(w))
+        return (any(re.fullmatch(p, k) for p in preds)
+                or (re.fullmatch(_LIGHT_DONE, k) is not None and re.fullmatch(_GENERIC_DONE, k) is None))
+    return [w for w in YES_WORDS if not item_specific(w)]
+
+
+def is_generic_yes(text: str, checklist: list[dict] = ()) -> bool:
+    """A yes word (matched in either script) or a bare perfective light verb ("kar liya", "हो गया", "ho gayi")."""
     soft = _soft_tokens(text)
-    return (is_yes(unicodedata.normalize("NFC", text.lower())) or any(_has_run(soft, w) for w in YES_WORDS)
+    words = sop_yes_words(checklist)
+    return (_has_word(unicodedata.normalize("NFC", text.lower()), words) or any(_has_run(soft, w) for w in words)
             or _span_match(_GENERIC_DONE, _keys(text)))
 
 
@@ -475,10 +489,10 @@ def is_sop_yes(text: str, item: dict, checklist: list[dict], hedges: list[str] =
     if _names_object(keys, item_objects(item["say"])):
         # The reply names this item's own object, so another item's verb describes this one: "MCB off kar diya",
         # "key nikal di" (key removed: the ignition is off).
-        return is_generic_yes(text) or any(_span_match(p, keys) for p in others | {own})
+        return is_generic_yes(text, checklist) or any(_span_match(p, keys) for p in others | {own})
     if any(_span_match(p, keys) for p in others):  # "pehne hain" at key off: another item's action
         return False
-    return is_generic_yes(text) or _span_match(own, keys)
+    return is_generic_yes(text, checklist) or _span_match(own, keys)
 
 
 def is_bare_copula(text: str) -> bool:
