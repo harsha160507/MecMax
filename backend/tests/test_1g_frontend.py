@@ -287,7 +287,7 @@ def test_frontend_never_says_voice_note():
 
 # ---------- cache suffix ----------
 
-def test_cache_suffix_bumped_to_t4():
+def test_cache_suffix_bumped_to_u4():
     for name in ("app.js", "style.css"):
-        assert f'"/static/{name}?v=t4"' in HTML, f"{name} must load with ?v=t4"
+        assert f'"/static/{name}?v=u4"' in HTML, f"{name} must load with ?v=u4"
     assert "v=1f-n6" not in HTML

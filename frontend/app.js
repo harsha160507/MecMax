@@ -8,6 +8,15 @@ let serverAudio = null;  // the Sarvam clip playing now (the mic stays closed wh
 let noteSpoken = "";     // the customer note in Devanagari, for Play
 const AUDIO_CAP_MS = 30000; // a clip that never fires onended still releases the loop
 let ownUtterance = null; // the browser-TTS utterance speak() is playing now (null once it finishes)
+let speechEndedAt = 0;   // U4: when Mecmax last stopped speaking; the mic reopens MIC_DELAY_MS after it
+let promptPlayed = false; // U4: the last reply finished playing with the mic closed (sent as prompt_played)
+
+// U4: close the mic before Mecmax speaks, so recognition never hears the prompt. Its late "aborted" + end are ours.
+function closeMic() {
+  if (typeof rec === "undefined" || !rec || !recRunning || ownAbort) return;
+  ownAbort = true;
+  try { rec.abort(); } catch {}
+}
 
 const DEMO_SCRIPT = [
   "Yaar, ye 48 volt ka EV scooter charge nahi le raha, controller khol ke dekhu kya?",
@@ -25,16 +34,17 @@ function speak(text) {
   text = text || "";
   return new Promise((resolve) => {
     if (!text || !("speechSynthesis" in window)) return resolve();
+    closeMic();
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "hi-IN";
     u.rate = 1.0;
     let done = false;
     const finish = () => {
-      if (!done) { done = true; if (ownUtterance === u) ownUtterance = null; resolve(); }
+      if (!done) { done = true; if (ownUtterance === u) ownUtterance = null; speechEndedAt = Date.now(); resolve(); }
     };
     u.onend = u.onerror = finish;
-    // Some browsers never fire onend. After a rough estimate, resolve only once nothing is speaking
+    // Timeout fallback: some browsers never fire onend. After a rough estimate, resolve only once nothing is speaking
     // (checked every 250 ms, hard cap 30 s), so the auto re-listen mic never hears Mecmax.
     const t0 = Date.now();
     const poll = () => {
@@ -60,6 +70,7 @@ async function speakReply(text) {
     if (!res.ok || !(res.headers.get("content-type") || "").startsWith("audio/")) return speak(text);
     const url = URL.createObjectURL(await res.blob());
     stopAudio();
+    closeMic();
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     const audio = new Audio(url);
     serverAudio = audio;
@@ -73,6 +84,7 @@ async function speakReply(text) {
           clearTimeout(cap);
           URL.revokeObjectURL(url);
           if (serverAudio === audio) serverAudio = null;
+          speechEndedAt = Date.now();
           resolve();
         }
       };
@@ -163,9 +175,13 @@ async function send(text) {
   if (!text.trim()) return;
   lastHeard = text;
   showHeard("🗣️ " + text);
-  const r = await api("/api/turn", { session_id: sessionId, text });
+  // prompt_played: the previous reply finished playing while the mic was closed, so a short reply that is the
+  // prompt's tail ("सही है" after "...Sahi hai?") is the mechanic, not an echo (the server's fallback guard).
+  const r = await api("/api/turn", { session_id: sessionId, text, prompt_played: promptPlayed });
+  promptPlayed = false;
   render(r);
   await speakReply(r.say_spoken || r.say);  // the screen shows Roman `say`; the voice reads Devanagari
+  promptPlayed = true;
   return r;
 }
 
@@ -250,7 +266,7 @@ function showHeard(text, isError) {
   $("heard").classList.toggle("error", !!isError);
 }
 
-const MIC_DELAY_MS = 300;          // pause after Mecmax stops speaking before the mic opens
+const MIC_DELAY_MS = 400;          // pause after Mecmax stops speaking before the mic opens (U4)
 const MIC_START_TIMEOUT_MS = 4000; // rec.start() with no onaudiostart by then: stop and say so
 
 const TTS_WAIT_CAP_MS = 5000;       // speechSynthesis.speaking can stick true (Windows); stop waiting after this
@@ -270,6 +286,9 @@ function listen() {
     speechSynthesis.cancel();
   }
   ttsWaitSince = 0;
+  // U4: the mic opens only MIC_DELAY_MS after the audio ended (a late earpiece tail is not heard as an answer).
+  const since = Date.now() - speechEndedAt;
+  if (speechEndedAt && since < MIC_DELAY_MS) { setTimeout(listen, MIC_DELAY_MS - since); return; }
   try { rec.start(); } catch (err) {
     if (err.name !== "InvalidStateError") {
       stopListening("Mic error: " + err.name + (err.message ? " (" + err.message + ")" : "") + ". Tap to talk, or use the text box.", true);
