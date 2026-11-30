@@ -103,6 +103,10 @@ CLASS_REFUSAL = ("Is vehicle class ka verified data mere corpus mein nahi hai. M
 UNSUPPORTED_CLASS_WORDS = ["e-rickshaw", "erickshaw", "e rickshaw", "rickshaw", "e-rikshaw", "erikshaw", "e rikshaw",
                            "rikshaw", "ई-रिक्शा", "ई रिक्शा", "रिक्शा", "auto", "toto"]
 # "Don't know" is only a class answer when Mecmax asked for the class ("pata nahi kyun charge nahi ho raha" is not).
+# A word after a bare number that shows it is not a voltage ("5 minute", "2 saal"), for the class read-back.
+NOT_VOLT_WORDS = {"minute", "minat", "min", "second", "sec", "ghanta", "ghante", "din", "saal", "sal", "mahina",
+                  "mahine", "ohm", "amp", "ampere", "km", "kilometer", "rupaye", "rupees", "मिनट", "सेकंड",
+                  "घंटा", "घंटे", "दिन", "साल", "महीना", "महीने", "एम्पियर", "किलोमीटर", "रुपये"}
 DONT_KNOW_WORDS = ["pata nahi", "nahi pata", "maloom nahi", "pata nhi"]
 # Words that make "<n> volt" at intake describe the vehicle rather than a meter reading.
 CLASS_CONTEXT_WORDS = ["scooter", "battery", "gaadi", "gadi", "vehicle", "wala", "wali", "model", "system", "pack",
@@ -419,8 +423,9 @@ class Corpus:
 
         At intake (bare_number=False) another '<n> volt' only counts as a class when a vehicle word
         follows it ("72 volt scooter"), so a reading said early ("charger 56 volt de raha") is not a class.
-        In ASK_CLASS (bare_number=True) a bare number is the answer ("48", "72"). With named_only, only a number
-        with volt ("72 volt") counts, so "haan 5 minute ho gaya" at the class read-back names no class.
+        In ASK_CLASS (bare_number=True) a bare number is the answer ("48", "72"). With named_only (a yes line at the
+        class read-back) a bare number still counts unless a time, age or other-unit word follows it
+        ("haan 72" names 72 V; "haan 5 minute ho gaya" names no class).
         """
         toks = normalize_number_speech((text or "").lower()).split()
         cands = self._class_candidates(toks, bare_number, named_only)
@@ -482,8 +487,9 @@ class Corpus:
             value = num_v.group(1) if num_v else tok
             volt_word = not num_v and i + 1 < len(toks) and toks[i + 1] in ("v", "volt", "volts")
             end = i + 2 if volt_word else i + 1
-            if (bare_number and (not named_only or num_v or volt_word)) or ((num_v or volt_word)
-                                                                            and about_vehicle(i, end)):
+            not_volts = (named_only and not (num_v or volt_word)
+                         and i + 1 < len(toks) and toks[i + 1] in NOT_VOLT_WORDS)
+            if (bare_number and not not_volts) or ((num_v or volt_word) and about_vehicle(i, end)):
                 out.append((by_volts.get(value, "UNSUPPORTED"), i, end))
         return out
 
@@ -793,8 +799,8 @@ class Engine:
         same = lambda v: v is not None and (v == s.pending_value or math.isclose(  # noqa: E731
             v, s.pending_value, rel_tol=1e-9, abs_tol=1e-6))
         heard = parse_reading(t, spec["unit"])
-        bad = [fmt(heard, spec["unit"])] if heard is not None and not same(heard) else []
-        bad += [said for v, said in said_numbers(t, spec["unit"]) if not same(v)]
+        bad = [said for v, said in said_numbers(t, spec["unit"]) if not same(v)]  # logged as said: "5", not "5 volt"
+        bad += [fmt(heard, spec["unit"])] if heard is not None and not same(heard) else []
         if bad:
             s.record("reading_mismatch_at_readback", step=step["id"], heard=t,
                      pending=fmt(s.pending_value, spec["unit"]), heard_value=bad[0])
