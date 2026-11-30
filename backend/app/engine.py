@@ -131,10 +131,19 @@ def is_echo(heard: str, last_said: str | None) -> bool:
     Longer text: a contiguous run of at least 70% of it (and at least 3 tokens) appears in the last prompt.
     Not an echo if the heard text adds a yes/no word or a number the prompt did not contain
     ("haan gloves pehne hain" answers "gloves pehne hain?"; "72 volt scooter..." adds new information).
+
+    Both sides are also compared after the same number normalisation, because Chrome's ASR writes a spoken
+    number as digits: the echo of "paanch minute wait kiya hai?" arrives as "5 minute wait kiya hai", and that
+    "5" is a number the prompt itself spoke, not a new one.
     """
     if not last_said:
         return False
-    heard_toks, said_toks = _tokens(heard), _tokens(last_said)
+    if _echo_tokens(_tokens(heard), _tokens(last_said)):
+        return True
+    return _echo_tokens(_tokens(normalize_number_speech(heard)), _tokens(normalize_number_speech(last_said)))
+
+
+def _echo_tokens(heard_toks: list[str], said_toks: list[str]) -> bool:
     if not heard_toks:
         return False
     if len(heard_toks) < 3:
