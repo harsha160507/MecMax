@@ -312,7 +312,7 @@ _GENERIC_DONE = r"(?:kar[ld]ia?|og(?:a?y[ai]|ai|a))"
 _CONTINUES = re.compile(r"kar|kr|o|ja|ra")
 COPULA_TOKENS = {"hai", "hain"}
 SOP_NEGATION_TOKENS = {"nahi", "nahin", "nhi", "nai", "na", "mat", "not", "no"}
-_NEGATION_JOINED = ("nahi", "nahin", "nhi")
+_NEGATION_JOINED = ("nahi", "nahin", "nhi", "nahai", "nhai", "nahihai", "nhihai")
 # Units after a number word that make it a value ("ek minute", "teen minute"); digits always count.
 _VALUE_UNITS = NOT_VOLT_WORDS | {"volt", "volts", "v", "ohm", "ohms", "kohm", "kilo", "k", "minat"}
 
@@ -367,7 +367,8 @@ def item_objects(say: str) -> set[str]:
     words = _tokens(say.split(":", 1)[-1])
     while words and words[-1] in COPULA_TOKENS:
         words.pop()
-    words = words[:-2] if len(words) > 1 and re.fullmatch(_LIGHT_DONE, phonetic_key(_soft_key(words[-1])))         else words[:-1]
+    light = len(words) > 1 and re.fullmatch(_LIGHT_DONE, phonetic_key(_soft_key(words[-1])))
+    words = words[:-2] if light else words[:-1]
     objs: list[str] = []
     while words and len(objs) < 2:
         w = words.pop()
@@ -410,10 +411,12 @@ def _has_run(tokens: list[str], phrase: str) -> bool:
 
 
 def is_sop_negation(text: str) -> bool:
-    """A no or a "not yet", in either script and also joined to the verb ("offnahi", "nikalanahi")."""
+    """A no or a "not yet", in either script and also joined to a word ("offnahi", "pehennahai", "keynot")."""
     if is_no(unicodedata.normalize("NFC", text.lower())):
         return True
+    # Joined English "not" too ("keynot", "notdiya"), but not inside a word ("note", "notebook", "notice").
     return any(w in SOP_NEGATION_TOKENS or w.endswith(_NEGATION_JOINED) or w.startswith("nahi")
+               or (len(w) > 3 and (w.endswith("not") or re.match(r"not(?![ei])", w)))
                for w in _soft_tokens(text))
 
 
